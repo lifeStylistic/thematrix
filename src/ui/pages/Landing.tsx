@@ -16,7 +16,7 @@ export function Landing() {
           <div>
             <p className="eyebrow">For school districts</p>
             <h1 className="mt-4 max-w-3xl text-4xl uppercase md:text-6xl">
-              Plan 30 years of tracks, turf, courts and <span className="text-brand-700">gym floors</span> in one place.
+              Plan 30 years of <span className="text-brand-700">tracks</span>, <span className="text-turf">turf</span>, courts and <span className="text-tarkett-blue">indoor sports surfacing</span> in one place.
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted">
               See the condition and age of every athletic surface, when each one needs work, what it is likely to cost, and how reserves, bonds and facility rentals cover it. Build scenarios, compare them side by side and take a board-ready report to your next meeting.
