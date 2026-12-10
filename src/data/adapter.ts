@@ -79,6 +79,8 @@ export interface DataAdapter {
   sendSignInLink(email: string): Promise<void>;
   /** Sign in with the 6-digit code from the sign-in email (works even when a mail scanner used up the link). */
   verifySignInCode(email: string, code: string): Promise<void>;
+  /** Finish an emailed sign-in link (token_hash). Called only on a user click, so mail scanners can't use the link up. */
+  verifySignInLink(tokenHash: string): Promise<void>;
   setPassword(password: string): Promise<void>;
   signOut(): Promise<void>;
   onAuthChange(cb: () => void): () => void;

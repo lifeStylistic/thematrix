@@ -88,6 +88,9 @@ export class DemoAdapter implements DataAdapter {
   async verifySignInCode(): Promise<void> {
     throw new Error('Email sign-in codes are not available in the demonstration.');
   }
+  async verifySignInLink(): Promise<void> {
+    throw new Error('Email sign-in links are not available in the demonstration.');
+  }
   async setPassword(): Promise<void> {}
   async signOut(): Promise<void> {
     this.state.role = null;
