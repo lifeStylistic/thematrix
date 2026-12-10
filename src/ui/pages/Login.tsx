@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Shell } from '../App';
 import { Button, Card, Field, inputCls, Notice } from '../kit';
 import { useSession } from '../session';
@@ -13,6 +13,8 @@ export function Login() {
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const [codeSent, setCodeSent] = useState(false);
   const [code, setCode] = useState('');
+  const [params, setParams] = useSearchParams();
+  const tokenHash = params.get('token_hash');
   if (!loading && who) return <Navigate to="/app" replace />;
 
   async function submit(e: FormEvent) {
@@ -55,6 +57,33 @@ export function Login() {
     } finally {
       setBusy(false);
     }
+  }
+  async function finishLink() {
+    if (!tokenHash) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await adapter.verifySignInLink(tokenHash);
+      await refresh();
+      navigate('/app', { replace: true });
+    } catch (err) {
+      setParams({}, { replace: true });
+      setMsg({ tone: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (tokenHash) {
+    return (
+      <Shell>
+        <div className="mx-auto max-w-md px-4 py-12">
+          <Card title="Finish signing in">
+            <p className="mb-4 text-sm text-slate-600">Click the button to sign in to the District Facility Planner.</p>
+            <Button variant="primary" onClick={finishLink} disabled={busy}>Sign in</Button>
+          </Card>
+        </div>
+      </Shell>
+    );
   }
   return (
     <Shell>
