@@ -31,6 +31,12 @@ _Last updated 2026-12-10. Read this first when continuing the build in a new ses
 - `netlify.toml` (demo-only Deploy Previews, SPA rewrite, headers), `.env.example`, root `CLAUDE.md`,
   skill `.claude/skills/district-facility-planner/`, `docs/` (source inventory, import mapping, unresolved inputs).
 
+- Brand (2026-12-10): Tarkett Sports family standards (white pages, logos on white only, Beynon red #B20838,
+  FieldTurf green #007E2D, Tarkett gray #58585A, Arial / Arial Black). Theme tokens in `src/styles.css` remap
+  brand/slate/red/emerald so pages follow it; official lockup at `public/brand/tarkett-sports-logo.png` and
+  `src/export/logo.ts` (from Beynon Brand Kit/beynon-lockup-color.png, never redraw). Chart colours validated for
+  colour blindness in `src/ui/format.ts`. Exports and `docs/email-magic-link.html` match.
+
 ## Next (in order)
 1. Deploy (needs James's approval: Supabase is billable). Create the Netlify site linked to this repo
    (production branch `main`), create the Supabase project, apply migrations, set `SUPABASE_URL` /

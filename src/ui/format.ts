@@ -21,4 +21,6 @@ export const WORK_LABEL: Record<WorkType, string> = {
 export const STATUS_LABEL: Record<DataStatus, string> = { approved: 'Approved', placeholder: 'Placeholder', historical: 'Historical', synthetic: 'Synthetic demo', unknown: 'Unknown' };
 
 /** Colors per cost category, shared by charts and the timeline so they read as one system. */
-export const COST_COLORS = { capital: '#145a7f', maintenance: '#00a19a', operating: '#8a6fd1', allowance: '#c99a2e' } as const;
+// Validated categorical order (dataviz validate_palette.js, light surface): Beynon red, blue, FieldTurf green, purple.
+// Red and green are kept apart so the stack reads under red-green colour blindness.
+export const COST_COLORS = { capital: '#B20838', maintenance: '#1F6FD1', operating: '#007E2D', allowance: '#8E5BC8' } as const;
