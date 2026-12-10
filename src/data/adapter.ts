@@ -77,6 +77,8 @@ export interface DataAdapter {
   who(): Promise<Who | null>;
   signIn(email: string, password: string): Promise<void>;
   sendSignInLink(email: string): Promise<void>;
+  /** Sign in with the 6-digit code from the sign-in email (works even when a mail scanner used up the link). */
+  verifySignInCode(email: string, code: string): Promise<void>;
   setPassword(password: string): Promise<void>;
   signOut(): Promise<void>;
   onAuthChange(cb: () => void): () => void;
