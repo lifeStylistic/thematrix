@@ -264,6 +264,16 @@ export function generateEvents(book: PriceBook, district: District, scenario: Sc
       }
     }
 
+    // A renewal shortly before a replacement that resets the same component is usually wasted.
+    for (const ev of assetEvents) {
+      if (ev.workType !== 'resurface') continue;
+      const repl = assetEvents.find((o) => o.workType === 'replacement' && o.year > ev.year && o.year - ev.year <= 3 && scopeById(book, o.scopeId)?.resetsComponents.includes(ev.componentKey ?? ''));
+      if (repl) {
+        ev.notes.push(`Full replacement follows in ${repl.year}; consider skipping this resurfacing or moving the replacement earlier.`);
+        warnings.push({ code: 'renewal_before_replacement', severity: 'warning', assetId: asset.id, eventKey: ev.key, message: `${asset.name}: resurfacing in ${ev.year} is followed by full replacement in ${repl.year}. Consider skipping the resurfacing or advancing the replacement.` });
+      }
+    }
+
     // Lead component next-due year (may fall after the horizon).
     const lead = comps[0];
     nextDue[asset.id] = lead && lead.last !== null && lead.life !== null ? lead.last + lead.life : null;
@@ -316,8 +326,10 @@ export function generateEvents(book: PriceBook, district: District, scenario: Sc
       const scope = scopeById(book, scopeId);
       if (!scope) continue;
       const hist = district.serviceRecords.filter((r) => r.assetId === asset.id && r.workType === scope.workType).map((r) => r.year);
-      const lead0 = asset.components[0] ? baseline[asset.components[0].key] : null;
-      let last: number | null = hist.length ? Math.max(...hist) : lead0 ?? null;
+      // No completed record on file → the first occurrence is scheduled in the start year,
+      // without claiming it is overdue (we do not know when it was last done).
+      let last: number | null = hist.length ? Math.max(...hist) : null;
+      const noRecord = hist.length === 0;
       // A resurface that also restripes counts as the last restripe.
       for (const rec of district.serviceRecords.filter((r) => r.assetId === asset.id && RENEWAL_TYPES.includes(r.workType))) {
         const rs = scopeForWorkType(book, asset, rec.workType);
@@ -347,9 +359,11 @@ export function generateEvents(book: PriceBook, district: District, scenario: Sc
           year = Math.max(ov.year, start);
           flags.push('user_moved');
         }
-        if (due < start) flags.push('backlog', 'overdue');
+        if (due < start && last !== null) flags.push('backlog', 'overdue');
         if (spec.status !== 'approved') flags.push('placeholder_life');
         if (forced) flags.push('inspection_estimate');
+        const svcNotes = forced ? ['Recommended by the latest inspection.'] : [];
+        if (noRecord && n === 1 && last === null) svcNotes.push('No completed record of this service is on file; first occurrence scheduled in the start year.');
         if (year <= end) {
           assetEvents.push({
             key,
@@ -360,13 +374,13 @@ export function generateEvents(book: PriceBook, district: District, scenario: Sc
             costCategory: scope.costCategory,
             year,
             dueYear: Math.max(due, start),
-            originalDueYear: due < start ? due : null,
+            originalDueYear: due < start && flags.includes('overdue') ? due : null,
             componentKey: null,
             cycle: n,
             productId: productAt(year)?.id ?? null,
             label: `${scope.label} — ${asset.name}`,
             flags,
-            notes: forced ? ['Recommended by the latest inspection.'] : [],
+            notes: svcNotes,
           });
         }
         last = year;

@@ -9,7 +9,6 @@ import type { PriceBook, Product, Scenario, WorkScope } from '../engine/types';
 
 const year = z.number().int().min(1950).max(2150);
 const money = z.number().finite();
-const pct = z.number().min(-1).max(1);
 const status = z.enum(['approved', 'placeholder', 'historical', 'synthetic', 'unknown']);
 const unit = z.enum(['SF', 'SY', 'LF', 'EA', 'LS']);
 const category = z.enum(['track', 'turf', 'court', 'gym_floor', 'other']);
