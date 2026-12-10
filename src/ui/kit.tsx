@@ -9,20 +9,20 @@ export function cx(...c: (string | false | null | undefined)[]): string {
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export function Button({ variant = 'secondary', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   const v: Record<Variant, string> = {
-    primary: 'bg-brand-800 text-white hover:bg-brand-700 border-brand-800',
-    secondary: 'bg-white text-slate-800 hover:bg-slate-50 border-slate-300',
+    primary: 'bg-brand-700 text-white hover:bg-charcoal border-brand-700 hover:border-charcoal',
+    secondary: 'bg-white text-ink hover:bg-fill border-line',
     ghost: 'bg-transparent text-brand-700 hover:bg-brand-50 border-transparent',
     danger: 'bg-white text-red-700 hover:bg-red-50 border-red-300',
   };
-  return <button type="button" {...p} className={cx('inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50', v[variant], className)} />;
+  return <button type="button" {...p} className={cx('inline-flex items-center gap-1.5 rounded-sm border px-3 py-1.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50', v[variant], className)} />;
 }
 
 export function Card({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx('rounded-lg border border-slate-200 bg-white shadow-sm', className)}>
+    <section className={cx('rounded-sm border border-line bg-white', className)}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-          {title && <h2 className="text-sm font-semibold text-slate-800">{title}</h2>}
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+          {title && <h2 className="font-sans text-sm font-bold text-ink">{title}</h2>}
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </header>
       )}
@@ -32,25 +32,25 @@ export function Card({ title, actions, children, className }: { title?: ReactNod
 }
 
 export function Stat({ label, value, sub, tone = 'default' }: { label: string; value: ReactNode; sub?: ReactNode; tone?: 'default' | 'bad' | 'good' | 'warn' }) {
-  const t = { default: 'text-slate-900', bad: 'text-red-700', good: 'text-emerald-700', warn: 'text-amber-700' }[tone];
+  const t = { default: 'text-ink', bad: 'text-brand-700', good: 'text-turf', warn: 'text-amber-700' }[tone];
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
-      <div className={cx('mt-1 text-2xl font-semibold tabular-nums', t)}>{value}</div>
-      {sub && <div className="mt-1 text-xs text-slate-500">{sub}</div>}
+    <div className="rounded-sm border border-line border-t-2 border-t-brand-700 bg-white p-4">
+      <div className="text-xs font-bold uppercase tracking-wide text-muted">{label}</div>
+      <div className={cx('mt-1 font-display text-2xl tabular-nums', t)}>{value}</div>
+      {sub && <div className="mt-1 text-xs text-muted">{sub}</div>}
     </div>
   );
 }
 
 export function Notice({ tone = 'info', title, children, actions }: { tone?: 'info' | 'warn' | 'error' | 'success'; title?: ReactNode; children?: ReactNode; actions?: ReactNode }) {
   const t = {
-    info: 'border-sky-200 bg-sky-50 text-sky-900',
+    info: 'border-line border-l-4 border-l-tsgray bg-fill text-ink',
     warn: 'border-amber-200 bg-amber-50 text-amber-900',
     error: 'border-red-200 bg-red-50 text-red-900',
     success: 'border-emerald-200 bg-emerald-50 text-emerald-900',
   }[tone];
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={cx('rounded-md border px-4 py-3 text-sm', t)}>
+    <div role={tone === 'error' ? 'alert' : 'status'} className={cx('rounded-sm border px-4 py-3 text-sm', t)}>
       {title && <div className="font-semibold">{title}</div>}
       {children && <div className={title ? 'mt-1' : ''}>{children}</div>}
       {actions && <div className="mt-2 flex flex-wrap gap-2">{actions}</div>}
@@ -65,7 +65,7 @@ export function StatusBadge({ status }: { status: DataStatus }) {
 }
 
 export function Badge({ children, tone = 'slate' }: { children: ReactNode; tone?: 'slate' | 'red' | 'amber' | 'green' | 'blue' | 'violet' }) {
-  const t = { slate: 'bg-slate-100 text-slate-700', red: 'bg-red-100 text-red-800', amber: 'bg-amber-100 text-amber-800', green: 'bg-emerald-100 text-emerald-800', blue: 'bg-sky-100 text-sky-800', violet: 'bg-violet-100 text-violet-800' }[tone];
+  const t = { slate: 'bg-slate-100 text-slate-700', red: 'bg-red-100 text-red-800', amber: 'bg-amber-100 text-amber-800', green: 'bg-[#e3f1e8] text-turf', blue: 'bg-sky-100 text-sky-800', violet: 'bg-violet-100 text-violet-800' }[tone];
   return <span className={cx('inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium', t)}>{children}</span>;
 }
 
@@ -80,14 +80,14 @@ export function ErrorBox({ error, onRetry }: { error: string; onRetry?: () => vo
 export function Field({ label, hint, children, htmlFor }: { label: string; hint?: ReactNode; children: ReactNode; htmlFor?: string }) {
   return (
     <label className="block text-sm" htmlFor={htmlFor}>
-      <span className="font-medium text-slate-700">{label}</span>
+      <span className="font-bold text-ink">{label}</span>
       <div className="mt-1">{children}</div>
       {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
     </label>
   );
 }
 
-export const inputCls = 'w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-xs focus:border-accent-500 focus:outline-none';
+export const inputCls = 'w-full rounded-sm border border-line bg-white px-2.5 py-1.5 text-sm text-ink focus:border-brand-700 focus:outline-none';
 
 /** Number input. Empty means "not provided" and is reported as null, never as zero. */
 export function NumberInput({ value, onChange, step, min, max, id, ariaLabel, percent }: { value: number | null; onChange: (v: number | null) => void; step?: number; min?: number; max?: number; id?: string; ariaLabel?: string; percent?: boolean }) {
@@ -118,7 +118,7 @@ export function NumberInput({ value, onChange, step, min, max, id, ariaLabel, pe
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: ReactNode }[]; value: T; onChange: (t: T) => void }) {
   return (
-    <div role="tablist" className="flex flex-wrap gap-1 border-b border-slate-200">
+    <div role="tablist" className="flex flex-wrap gap-1 border-b border-line">
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -126,7 +126,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
           type="button"
           aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
-          className={cx('-mb-px border-b-2 px-3 py-2 text-sm font-medium', value === t.id ? 'border-accent-500 text-brand-800' : 'border-transparent text-slate-500 hover:text-slate-800')}
+          className={cx('-mb-px border-b-2 px-3 py-2 text-sm font-bold', value === t.id ? 'border-brand-700 text-ink' : 'border-transparent text-muted hover:text-ink')}
         >
           {t.label}
         </button>

@@ -1,9 +1,17 @@
 import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
+import { LOCKUP_PNG, LOCKUP_RATIO } from './logo';
 import { assetName, campusName, DISCLAIMER, eventCost, keyFigures, stamp, type ExportInput } from './model';
 
 const usd = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `$${Math.round(v).toLocaleString('en-US')}`);
-const BRAND: [number, number, number] = [11, 57, 84];
+// Tarkett Sports family brand: Beynon red, Tarkett Sports gray table heads, dark-gray text, light fill.
+// Helvetica is jsPDF's built-in equivalent of Arial (same metrics). The page stays white; the logo sits on white only.
+const RED: [number, number, number] = [178, 8, 56];
+const GRAY: [number, number, number] = [88, 88, 90];
+const INK: [number, number, number] = [38, 38, 38];
+const MUTED: [number, number, number] = [87, 87, 87];
+const FILL: [number, number, number] = [242, 243, 241];
+const TOP = 70;
 
 /** Board-ready PDF built from one PlanResult. Returns the file bytes. */
 export function buildPdf(x: ExportInput): Uint8Array {
@@ -17,9 +25,10 @@ export function buildPdf(x: ExportInput): Uint8Array {
     let at = y ?? lastY() + 26;
     if (at > H - 90) {
       doc.addPage();
-      at = M + 10;
+      at = TOP + 10;
     }
-    doc.setFont('helvetica', 'bold').setFontSize(13).setTextColor(...BRAND).text(t, M, at);
+    doc.setFillColor(...RED).rect(M, at - 8, 7, 7, 'F');
+    doc.setFont('helvetica', 'bold').setFontSize(13).setTextColor(...INK).text(t, M + 13, at);
     doc.setTextColor(0);
     return at + 8;
   };
@@ -28,20 +37,24 @@ export function buildPdf(x: ExportInput): Uint8Array {
       startY,
       head: [head],
       body: body.map((row) => row.map((c) => (typeof c === 'number' ? usd(c) : c))),
-      margin: { left: M, right: M, bottom: 50 },
-      styles: { fontSize: 8, cellPadding: 3 },
-      headStyles: { fillColor: BRAND, textColor: 255 },
-      alternateRowStyles: { fillColor: [244, 247, 250] },
+      margin: { left: M, right: M, bottom: 50, top: TOP },
+      styles: { font: 'helvetica', fontSize: 8, cellPadding: 3, textColor: INK, lineColor: [217, 217, 217] },
+      headStyles: { fillColor: GRAY, textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: FILL },
       columnStyles: Object.fromEntries(right.map((i) => [i, { halign: 'right' as const }])),
     });
 
   // ---- cover
-  doc.setFillColor(...BRAND).rect(0, 0, W, 92, 'F');
-  doc.setTextColor(255).setFont('helvetica', 'bold').setFontSize(20).text(x.scenarioName, M, 44);
-  doc.setFont('helvetica', 'normal').setFontSize(12).text(`${x.district.name} · ${r.startYear}–${r.endYear} facility plan`, M, 66);
-  doc.setFontSize(9).text('District Facility Planner · Tarkett Sports', W - M, 66, { align: 'right' });
+  const logoW = 170;
+  doc.addImage(LOCKUP_PNG, 'PNG', W - M - logoW, 30, logoW, logoW / LOCKUP_RATIO);
+  doc.setFillColor(...RED).rect(M, 34, 8, 8, 'F');
+  doc.setTextColor(...RED).setFont('helvetica', 'bold').setFontSize(10).text('DISTRICT FACILITY PLAN', M + 14, 41.5);
+  doc.setTextColor(...INK).setFontSize(22).text(x.scenarioName, M, 70);
+  doc.setFont('helvetica', 'normal').setFontSize(12).text(`${x.district.name} · ${r.startYear}–${r.endYear} facility plan`, M, 90);
+  doc.setFontSize(9).setTextColor(...MUTED).text('Prepared by Beynon Sports | FieldTurf | Tarkett Sports', M, 106);
+  doc.setDrawColor(...RED).setLineWidth(1.5).line(M, 116, W - M, 116);
   doc.setTextColor(0);
-  let y = 118;
+  let y = 136;
   if (x.district.synthetic || x.book.synthetic) {
     doc.setTextColor(109, 40, 217).setFont('helvetica', 'bold').setFontSize(10).text('DEMONSTRATION ONLY: fictional district and synthetic prices. Not for decisions.', M, y);
     doc.setTextColor(0);
@@ -52,7 +65,7 @@ export function buildPdf(x: ExportInput): Uint8Array {
     doc.setTextColor(0);
     y += 16;
   }
-  doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(71, 85, 105).text(doc.splitTextToSize(DISCLAIMER, W - 2 * M), M, y);
+  doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...MUTED).text(doc.splitTextToSize(DISCLAIMER, W - 2 * M), M, y);
   doc.setTextColor(0);
   y += 22;
 
@@ -92,7 +105,13 @@ export function buildPdf(x: ExportInput): Uint8Array {
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
-    doc.setFont('helvetica', 'normal').setFontSize(7).setTextColor(100, 116, 139);
+    if (i > 1) {
+      const w = 96;
+      doc.addImage(LOCKUP_PNG, 'PNG', W - M - w, 22, w, w / LOCKUP_RATIO);
+      doc.setFont('helvetica', 'bold').setFontSize(9).setTextColor(...INK).text(`${x.scenarioName} · ${x.district.name}`, M, 40);
+    }
+    doc.setDrawColor(217, 217, 217).setLineWidth(0.5).line(M, H - 32, W - M, H - 32);
+    doc.setFont('helvetica', 'normal').setFontSize(7).setTextColor(...MUTED);
     doc.text(stamp(x), M, H - 20);
     doc.text(`Page ${i} of ${pages}`, W - M, H - 20, { align: 'right' });
   }

@@ -50,7 +50,7 @@ function NotFound() {
   return (
     <Shell>
       <div className="p-8 text-center">
-        <h1 className="text-xl font-semibold">Page not found</h1>
+        <h1 className="text-2xl">Page not found</h1>
         <Link className="mt-3 inline-block text-brand-700 underline" to="/">Go to the start page</Link>
       </div>
     </Shell>
@@ -60,29 +60,29 @@ function NotFound() {
 export function Shell({ children, nav, right }: { children: ReactNode; nav?: ReactNode; right?: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="no-print border-b border-brand-900 bg-brand-800 text-white">
+      <header className="no-print border-b border-line bg-white">
+        <div className="h-1 bg-brand-700" aria-hidden />
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <Link to="/" className="flex items-center gap-2 font-semibold">
-            <span aria-hidden className="grid h-7 w-7 place-items-center rounded bg-white/10">
-              <svg viewBox="0 0 32 32" className="h-5 w-5"><path d="M5 22h22M5 16h22M5 10h22" stroke="#00a19a" strokeWidth="3" /></svg>
-            </span>
-            <span>District Facility Planner</span>
-            <span className="hidden text-xs font-normal text-white/60 sm:inline">by Tarkett Sports</span>
+          <Link to="/" className="flex items-center gap-4" aria-label="District Facility Planner home">
+            <img src="/brand/tarkett-sports-logo.png" alt="Tarkett Sports, FieldTurf and Beynon" width={1200} height={368} className="h-12 w-auto" />
+            <span aria-hidden className="hidden h-9 w-px bg-line sm:block" />
+            <span className="hidden font-display text-[15px] leading-tight text-ink sm:block">District Facility<br />Planner</span>
           </Link>
           <nav className="flex flex-wrap gap-1 text-sm">{nav}</nav>
           <div className="ml-auto flex items-center gap-3 text-sm">{right}</div>
         </div>
       </header>
       <main className="flex-1">{children}</main>
-      <footer className="no-print border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-        Planning estimates only, not quotations. Prices come from the published Tarkett Sports price revision shown on each page.
+      <footer className="no-print border-t border-line bg-white py-5 text-center text-xs text-muted">
+        <div className="font-bold tracking-wide text-tsgray">Tarkett Sports &nbsp;·&nbsp; FieldTurf &nbsp;·&nbsp; Beynon Sports</div>
+        <div className="mt-1">Planning estimates only, not quotations. Prices come from the published Tarkett Sports price revision shown on each page.</div>
       </footer>
     </div>
   );
 }
 
 function navCls({ isActive }: { isActive: boolean }) {
-  return cx('rounded px-2.5 py-1', isActive ? 'bg-white/15 text-white' : 'text-white/75 hover:text-white');
+  return cx('border-b-2 px-2.5 py-1.5 font-bold', isActive ? 'border-brand-700 text-ink' : 'border-transparent text-muted hover:text-ink');
 }
 
 function Section() {
@@ -98,11 +98,9 @@ function Section() {
   );
   const right = who && (
     <>
-      <span className="hidden text-white/70 md:inline">{who.email}{isDemo && ` · ${who.role === 'admin' ? 'administrator' : 'district user'}`}</span>
-      {!isDemo && <Link className="text-white/75 hover:text-white" to={`${base}/account`}>Account</Link>}
+      <span className="hidden text-muted md:inline">{who.email}{isDemo && ` · ${who.role === 'admin' ? 'administrator' : 'district user'}`}</span>
+      {!isDemo && <Link className="text-muted hover:text-ink" to={`${base}/account`}>Account</Link>}
       <Button
-        variant="ghost"
-        className="!text-white hover:!bg-white/10"
         onClick={async () => {
           await adapter.signOut();
           navigate(isDemo ? '/demo' : '/login');

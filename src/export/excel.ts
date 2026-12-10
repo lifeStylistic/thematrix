@@ -1,7 +1,11 @@
 import ExcelJS from 'exceljs';
+import { LOCKUP_PNG, LOCKUP_RATIO } from './logo';
 import { assetName, campusName, DISCLAIMER, eventCost, keyFigures, scopeLabel, stamp, type ExportInput } from './model';
 
 const MONEY = '"$"#,##0;[Red]-"$"#,##0';
+// Tarkett Sports family workbook style: Arial, Tarkett Sports gray (#58585A) header with white text, Beynon red titles.
+const FONT = 'Arial';
+const RED = 'FFB20838';
 
 /** Excel workbook built from one PlanResult. Values are numbers, not text, so boards can re-sum them. */
 export async function buildWorkbook(x: ExportInput): Promise<Uint8Array> {
@@ -13,8 +17,8 @@ export async function buildWorkbook(x: ExportInput): Promise<Uint8Array> {
   const sheet = (name: string, cols: { header: string; key: string; width: number; money?: boolean }[], rows: Record<string, unknown>[]) => {
     const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] });
     ws.columns = cols.map((c) => ({ header: c.header, key: c.key, width: c.width, style: c.money ? { numFmt: MONEY } : {} }));
-    ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B3954' } };
+    ws.getRow(1).font = { name: FONT, bold: true, color: { argb: 'FFFFFFFF' } };
+    ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF58585A' } };
     ws.addRows(rows);
     return ws;
   };
@@ -22,12 +26,18 @@ export async function buildWorkbook(x: ExportInput): Promise<Uint8Array> {
   // Summary
   const s = wb.addWorksheet('Summary');
   s.columns = [{ width: 52 }, { width: 22 }];
-  s.addRow([x.scenarioName]).font = { bold: true, size: 16 };
-  s.addRow([`${x.district.name} · ${r.startYear}–${r.endYear}`]);
-  if (x.district.synthetic || x.book.synthetic) s.addRow(['DEMONSTRATION ONLY: fictional district and synthetic prices.']).font = { bold: true, color: { argb: 'FF6D28D9' } };
-  if (!r.totals.complete) s.addRow([`INCOMPLETE ESTIMATE: ${r.totals.unpricedCount} planned event(s) are unpriced; totals are understated.`]).font = { bold: true, color: { argb: 'FFB45309' } };
-  s.addRow([DISCLAIMER]).font = { italic: true, color: { argb: 'FF475569' } };
-  s.addRow([stamp(x)]).font = { size: 9, color: { argb: 'FF64748B' } };
+  // Official lockup on the white sheet, above the title (rows 1-4 left empty for it).
+  const logo = wb.addImage({ base64: LOCKUP_PNG.split(',')[1]!, extension: 'png' });
+  s.addImage(logo, { tl: { col: 0, row: 0.3 }, ext: { width: 240, height: Math.round(240 / LOCKUP_RATIO) } });
+  for (let i = 0; i < 4; i++) s.addRow([]);
+  s.addRow(['DISTRICT FACILITY PLAN']).font = { name: FONT, bold: true, size: 10, color: { argb: RED } };
+  s.addRow([x.scenarioName]).font = { name: FONT, bold: true, size: 16, color: { argb: 'FF262626' } };
+  s.addRow([`${x.district.name} · ${r.startYear}–${r.endYear}`]).font = { name: FONT };
+  s.addRow(['Prepared by Beynon Sports | FieldTurf | Tarkett Sports']).font = { name: FONT, size: 9, color: { argb: 'FF575757' } };
+  if (x.district.synthetic || x.book.synthetic) s.addRow(['DEMONSTRATION ONLY: fictional district and synthetic prices.']).font = { name: FONT, bold: true, color: { argb: 'FF6D28D9' } };
+  if (!r.totals.complete) s.addRow([`INCOMPLETE ESTIMATE: ${r.totals.unpricedCount} planned event(s) are unpriced; totals are understated.`]).font = { name: FONT, bold: true, color: { argb: 'FFB45309' } };
+  s.addRow([DISCLAIMER]).font = { name: FONT, italic: true, color: { argb: 'FF575757' } };
+  s.addRow([stamp(x)]).font = { name: FONT, size: 9, color: { argb: 'FF575757' } };
   s.addRow(['Checksum', r.checksum]);
   s.addRow(['Price revision', r.priceRevision]);
   s.addRow([]);
@@ -75,6 +85,8 @@ export async function buildWorkbook(x: ExportInput): Promise<Uint8Array> {
   sheet('Rental', [{ header: 'Profile', key: 'profile', width: 34 }, { header: 'Year', key: 'year', width: 8 }, { header: 'Available hrs', key: 'availableHours', width: 12 }, { header: 'Booked hrs', key: 'bookedHours', width: 12 }, { header: 'Closed wks', key: 'downtimeWeeks', width: 10 }, { header: 'Rate', key: 'rate', width: 10, money: true }, { header: 'Gross', key: 'gross', width: 12, money: true }, { header: 'Expenses', key: 'expenses', width: 12, money: true }, { header: 'Net', key: 'net', width: 12, money: true }], rentRows);
   sheet('Warnings', [{ header: 'Severity', key: 'severity', width: 10 }, { header: 'Code', key: 'code', width: 22 }, { header: 'Message', key: 'message', width: 110 }], r.warnings as unknown as Record<string, unknown>[]);
 
+  // Arial everywhere: body cells that no rule above styled get the brand font too.
+  wb.eachSheet((ws) => ws.eachRow((row) => row.eachCell((c) => { if (!c.font?.name) c.font = { ...(c.font ?? {}), name: FONT }; })));
   const buf = await wb.xlsx.writeBuffer();
   return new Uint8Array(buf as ArrayBuffer);
 }
