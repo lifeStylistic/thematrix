@@ -20,6 +20,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
     "exceljs": "^4.4.0",
+    "fflate": "^0.8.4",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "react": "^19.3.1",
