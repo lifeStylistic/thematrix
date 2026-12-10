@@ -55,6 +55,10 @@ export class SupabaseAdapter implements DataAdapter {
     const { error } = await this.sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: `${location.origin}/app` } });
     if (error) throw new Error(error.message);
   }
+  async verifySignInCode(email: string, code: string) {
+    const { error } = await this.sb.auth.verifyOtp({ email, token: code.replace(/\s/g, ''), type: 'email' });
+    if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'That code is wrong or has expired. Request a new email and use the newest code.' : error.message);
+  }
   async setPassword(password: string) {
     const { error } = await this.sb.auth.updateUser({ password });
     if (error) throw new Error(error.message);

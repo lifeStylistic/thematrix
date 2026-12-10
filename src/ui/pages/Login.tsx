@@ -11,6 +11,8 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState('');
   if (!loading && who) return <Navigate to="/app" replace />;
 
   async function submit(e: FormEvent) {
@@ -32,7 +34,22 @@ export function Login() {
     setBusy(true);
     try {
       await adapter.sendSignInLink(email.trim());
-      setMsg({ tone: 'success', text: `We sent a sign-in link to ${email.trim()}. It works once.` });
+      setCodeSent(true);
+      setMsg({ tone: 'success', text: `We sent a sign-in email to ${email.trim()}. Click the link, or type the 6-digit code from the email below.` });
+    } catch (err) {
+      setMsg({ tone: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function useCode(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      await adapter.verifySignInCode(email.trim(), code);
+      await refresh();
+      navigate('/app');
     } catch (err) {
       setMsg({ tone: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -52,6 +69,12 @@ export function Login() {
               <Button onClick={link} disabled={busy}>Email me a sign-in link</Button>
             </div>
           </form>
+          {codeSent && (
+            <form onSubmit={useCode} className="mt-6 space-y-3 border-t border-slate-100 pt-4">
+              <Field label="Code from the email" htmlFor="code" hint="Use this if the link says it has expired. Some email security tools open links before you do."><input id="code" className={inputCls} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+              <Button variant="primary" type="submit" disabled={busy || code.replace(/\s/g, '').length < 6}>Sign in with code</Button>
+            </form>
+          )}
         </Card>
         <p className="mt-4 text-center text-xs text-slate-500">Access is set up by Tarkett Sports for each district. Ask your Tarkett Sports contact if you need an account.</p>
       </div>
