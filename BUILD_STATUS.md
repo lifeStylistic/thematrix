@@ -5,7 +5,7 @@ _Last updated 2026-12-10. Read this first when continuing the build in a new ses
 ## Done (committed, tested)
 - `src/engine/` — canonical, pure calculation engine (units, pricing with size bands and bundles,
   30-year lifecycle, finance with reserves/loans/bonds, rental, priority). The ONLY place calculations live.
-  `npm test` → 39 hand-checked tests in `tests/engine.test.ts` (fixtures in `tests/fixtures.ts`).
+  `npm test` → 39 hand-checked engine tests in `tests/engine.test.ts` (fixtures in `tests/fixtures.ts`).
 - `src/schema/` — zod validation for price books, catalog, scenarios, import bundles.
 - `src/import/` — workbook reader (fflate) + facility-matrix importer + import preview/diff.
 - `src/catalog/productionSeed.ts` — production work scopes and two unapproved Beynon products. No prices.
@@ -17,24 +17,27 @@ _Last updated 2026-12-10. Read this first when continuing the build in a new ses
   (publish → recalculates all saved scenarios), admin-catalog, admin-records, admin-audit.
 - `src/audit/checks.ts` — data-quality audit.
 - `scripts/dfp.ts` — CLI (`npm run dfp -- parse|import-sql|preview|import|validate-pricing|publish-pricing|audit|seed-sql`).
+- `src/ui/` — React 19 + Vite + Tailwind v4 + Recharts UI: landing, login/magic link/set password,
+  district overview (stats, priority list, campus tables, scenario list with rename/duplicate/archive),
+  facility detail (components, inspections, service history, planned work; admin edits and record entry),
+  scenario builder (products, 30-year timeline with drag + year field + skip + year drill-down, bundles,
+  financing, rentals, results charts, save/save-as-copy, conflict and price-revision notices),
+  compare 2–5 scenarios, admin (data audit, price revisions draft/validate/publish, products, import with
+  preview, access, activity). `/demo/*` = DemoAdapter, `/app/*` = SupabaseAdapter (or a pointer to the demo
+  when not configured or `VITE_DFP_DEMO_ONLY=true`).
+- `src/export/` — board PDF (jspdf) and Excel (exceljs) from the server's authoritative calculation, stamped with
+  date, price revision and checksum. `tests/export.test.ts` reconciles both to the engine.
+- `tests/e2e/run.mjs` — Playwright flows on the demo build (14 steps incl. exports, conflict, publish notice).
+- `netlify.toml` (demo-only Deploy Previews, SPA rewrite, headers), `.env.example`, root `CLAUDE.md`,
+  skill `.claude/skills/district-facility-planner/`, `docs/` (source inventory, import mapping, unresolved inputs).
 
 ## Next (in order)
-1. UI (React 19 + Vite + Tailwind v4 + Recharts): `index.html`, `src/main.tsx`, `vite.config.ts`;
-   landing/login, district overview, facility detail, scenario builder (products, year moves with
-   accessible fields + drag, bundles, financing, rental), 30-year timeline with filters and drill-down,
-   charts, compare ≥3 scenarios, save/rename/duplicate, conflict + price-revision notices,
-   admin dashboard, demo mode at `/demo` (and for Deploy Previews / no DB configured).
-2. Exports: board-ready PDF (jspdf) and Excel (exceljs) from the same engine result, with snapshot date,
-   price revision and checksum.
-3. Skill `.claude/skills/district-facility-planner/SKILL.md` (workflows: build, onboard, update-inspections,
-   update-pricing, update, audit, deploy) + references; root `CLAUDE.md`; docs (source inventory,
-   import mapping, unresolved inputs).
-4. `netlify.toml` (build `npm run build`, publish `dist`, functions `netlify/functions`, SPA redirect),
-   `.env.example` with placeholders only; Playwright browser tests (`tests/e2e/run.mjs`).
-5. Deploy: create the Netlify project, link to this repo (production branch `main`) in the Netlify UI,
-   create the Supabase project (needs owner approval — billable), apply migrations, set
-   `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`,
-   grant admin access, import Clovis from the private source files. Verify the real URL before claiming success.
+1. Deploy (needs James's approval: Supabase is billable). Create the Netlify site linked to this repo
+   (production branch `main`), create the Supabase project, apply migrations, set `SUPABASE_URL` /
+   `SUPABASE_ANON_KEY` / `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` (Production scope), grant the first
+   admin, import Clovis from the private files. Verify the real URL (sign in, scenario, PDF) before claiming success.
+2. Collect the Clovis inputs in `docs/unresolved-inputs.md` (quantities, approved prices, product mapping).
+3. Nice to have: live end-to-end test against a staging Supabase; per-district branding; print stylesheet polish.
 
 ## Rules that must hold
 - Never invent production pricing, quantities, product specs or demand forecasts. Blank ≠ zero.

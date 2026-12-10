@@ -1,0 +1,172 @@
+/**
+ * Browser tests against a production build in demo mode (synthetic data only).
+ *   npm run build && npm run e2e
+ * Starts `vite preview`, drives Chromium through the main flows and fails on any
+ * console error. Set E2E_URL to test an already-running site instead (e.g. a Deploy Preview).
+ */
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const PORT = 4199;
+const external = process.env.E2E_URL;
+const BASE = (external ?? `http://localhost:${PORT}`).replace(/\/$/, '');
+const shots = process.env.E2E_SHOTS; // folder to save screenshots, optional
+if (shots) mkdirSync(shots, { recursive: true });
+
+let server;
+if (!external) {
+  server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'pipe', detached: true });
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('vite preview did not start')), 30000);
+    server.stdout.on('data', (d) => String(d).includes(String(PORT)) && (clearTimeout(t), resolve()));
+  });
+}
+
+const browser = await chromium.launch();
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
+const page = await context.newPage();
+const errors = [];
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+page.on('pageerror', (e) => errors.push(String(e)));
+let passed = 0;
+const failures = [];
+async function step(name, fn) {
+  try {
+    await fn();
+    passed++;
+    console.log(`  ✓ ${name}`);
+    if (shots) await page.screenshot({ path: `${shots}/${String(passed).padStart(2, '0')}-${name.replace(/\W+/g, '-')}.png`, fullPage: false });
+  } catch (e) {
+    failures.push(name);
+    console.log(`  ✗ ${name}\n    ${String(e).split('\n')[0]}`);
+  }
+}
+const expectText = async (text) => page.getByText(text, { exact: false }).first().waitFor({ timeout: 10000 });
+
+try {
+  await step('landing page', async () => {
+    await page.goto(`${BASE}/`);
+    await expectText('Plan 30 years');
+  });
+  await step('demo entry as district user', async () => {
+    await page.goto(`${BASE}/demo`);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.getByRole('button', { name: 'Enter as district user' }).click();
+    await expectText('Northfield Unified School District');
+    await expectText('Highest priority surfaces');
+    await expectText('Demonstration only');
+  });
+  await step('facility detail', async () => {
+    await page.getByRole('link', { name: 'Stadium running track' }).first().click();
+    await expectText('Components and life');
+    await expectText('Planned work');
+    await page.goBack();
+  });
+  await step('scenario results', async () => {
+    await page.getByRole('link', { name: 'Baseline — replace as due' }).click();
+    await expectText('30-year cost of ownership');
+    await page.locator('.recharts-surface').first().waitFor();
+  });
+  await step('timeline move with the year field, then save', async () => {
+    await page.getByRole('tab', { name: '30-year timeline' }).click();
+    const chip = page.locator('td button[draggable="true"]').first();
+    await chip.click();
+    const select = page.getByLabel('Year of work');
+    const options = await select.locator('option').allTextContents();
+    await select.selectOption({ index: Math.min(options.length - 1, 5) });
+    await expectText('Unsaved changes');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expectText('Saved');
+  });
+  await step('financing and rentals edit', async () => {
+    await page.getByRole('tab', { name: 'Financing' }).click();
+    await page.getByRole('button', { name: 'Add loan or bond' }).click();
+    await expectText('Total interest');
+    await page.getByRole('tab', { name: 'Rentals' }).click();
+    await page.getByLabel('Include rental income').check();
+    await expectText('30-year gross');
+  });
+  await step('bundle two projects', async () => {
+    await page.getByRole('tab', { name: /Bundles/ }).click();
+    const boxes = page.locator('fieldset input[type="checkbox"]');
+    const n = await boxes.count();
+    if (n < 2) throw new Error(`only ${n} eligible projects`);
+    await boxes.nth(0).check();
+    await boxes.nth(1).check();
+    await page.getByRole('button', { name: /Create bundle/ }).click();
+    await page.getByRole('button', { name: 'Remove bundle' }).first().waitFor();
+  });
+  await step('PDF export', async () => {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Board PDF' }).click()]);
+    if (!dl.suggestedFilename().endsWith('.pdf')) throw new Error(dl.suggestedFilename());
+  });
+  await step('Excel export', async () => {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel' }).click()]);
+    if (!dl.suggestedFilename().endsWith('.xlsx')) throw new Error(dl.suggestedFilename());
+  });
+  await step('conflict notice when another tab saved first', async () => {
+    const url = page.url();
+    const other = await context.newPage();
+    await other.goto(url);
+    await other.getByLabel('Scenario name').fill('Changed in another tab');
+    await other.getByRole('button', { name: 'Save', exact: true }).click();
+    await other.getByText('Saved').first().waitFor();
+    await other.close();
+    await page.getByLabel('Scenario name').fill('Changed here');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expectText('Someone else saved this scenario');
+    await page.getByRole('button', { name: /Load their version/ }).click();
+  });
+  await step('compare scenarios', async () => {
+    await page.getByRole('link', { name: 'Northfield Unified School District' }).first().click();
+    await page.getByRole('link', { name: 'Compare scenarios' }).click();
+    await expectText('Side by side');
+    await page.locator('.recharts-surface').first().waitFor();
+  });
+  await step('admin: publish a price revision and see the notice', async () => {
+    await page.goto(`${BASE}/demo`);
+    await page.getByRole('button', { name: 'Switch role' }).click();
+    await page.getByRole('button', { name: 'Enter as administrator' }).click();
+    await page.getByRole('link', { name: 'Admin', exact: true }).click();
+    await expectText('errors');
+    await page.getByRole('tab', { name: 'Price revisions' }).click();
+    await page.getByRole('button', { name: 'New draft from published' }).click();
+    const ta = page.getByLabel('Price book JSON');
+    const json = JSON.parse(await ta.inputValue());
+    json.escalationRate = 0.04;
+    await ta.fill(JSON.stringify(json, null, 2));
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await page.getByLabel('What changed').fill('Escalation 3.5% to 4%');
+    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expectText('Published revision 4');
+    await page.getByRole('link', { name: 'Districts' }).click();
+    await page.getByRole('link', { name: /Northfield/ }).first().click();
+    await expectText('Prices updated: revision 3 → 4');
+  });
+  await step('admin: access and products tabs', async () => {
+    await page.getByRole('link', { name: 'Admin', exact: true }).click();
+    await page.getByRole('tab', { name: 'Access' }).click();
+    await expectText('facilities@northfield.example');
+    await page.getByRole('tab', { name: 'Products' }).click();
+    await expectText('Demo Track System A');
+  });
+  await step('live area without a database points to the demo', async () => {
+    await page.goto(`${BASE}/app`);
+    await expectText('demonstration');
+  });
+} finally {
+  await browser.close();
+  if (server) try { process.kill(-server.pid); } catch { server.kill(); }
+}
+
+const realErrors = errors.filter((e) => !/Failed to load resource/.test(e));
+if (realErrors.length) {
+  console.log('\nConsole errors:');
+  for (const e of [...new Set(realErrors)]) console.log(`  ${e}`);
+}
+console.log(`\n${passed} passed, ${failures.length} failed`);
+process.exit(failures.length || realErrors.length ? 1 : 0);

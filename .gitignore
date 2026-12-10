@@ -10,3 +10,4 @@ test-results/
 # Source district files and operational data never live in git
 private/
 source-files/
+*.tsbuildinfo

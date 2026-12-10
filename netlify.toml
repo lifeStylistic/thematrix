@@ -1,0 +1,38 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Deploy Previews and branch deploys only ever run the synthetic demo. They never read
+# or write district data, even if database variables are visible to them.
+[context.deploy-preview.environment]
+  VITE_DFP_DEMO_ONLY = "true"
+[context.branch-deploy.environment]
+  VITE_DFP_DEMO_ONLY = "true"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Single-page app: every route serves index.html. Functions declare their own /api/* paths
+# in code, which take precedence over this rewrite.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
