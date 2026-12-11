@@ -175,6 +175,9 @@ try {
     await expectText('Awaiting approval (1)');
     await page.getByRole('img', { name: 'Top-down view (measured): Top-down view, measured' }).first().waitFor();
     await expectText('Imagery: Google Earth, imagery 2025-06-01');
+    await page.locator('input[type=file][aria-label="Add 3D picture"]').first().setInputFiles({ name: 'later.png', mimeType: 'image/png', buffer: Buffer.from([...png, 1, 2]) });
+    await expectText('Added a 3D picture to Northfield High School');
+    await page.getByRole('img', { name: '3D view: 3D view', exact: true }).first().waitFor();
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
     await expectText('Approved takeoff quantities on 1 surface');
   });

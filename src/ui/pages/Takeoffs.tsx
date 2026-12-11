@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Asset, Quantity, TakeoffImage } from '../../engine/types';
 import { sha256Hex } from '../../import/xlsx';
 import { buildKitKml } from '../../takeoff/kit';
 import { parseKml, readKmlBundle, type KmzFiles } from '../../takeoff/kml';
 import { fetchOverpass, matchOsm, OSM_ATTRIBUTION, overpassQuery, parseSearchArea, type OsmDistrictResult } from '../../takeoff/osm';
-import { applyProposal, approveProposed, CATEGORY_LABELS, rejectProposed, runTakeoff, takeoffCsv, type TakeoffResult } from '../../takeoff/takeoff';
-import type { DistrictDetail } from '../../data/adapter';
+import { applyProposal, approveProposed, CATEGORY_LABELS, IMAGE_ATTRIBUTION, rejectProposed, runTakeoff, takeoffCsv, type TakeoffResult } from '../../takeoff/takeoff';
+import { TAKEOFF_IMAGE_MAX_BYTES, type DistrictDetail } from '../../data/adapter';
 import { Badge, Button, Card, ErrorBox, Field, inputCls, Loading, Notice } from '../kit';
 import { num, STATUS_LABEL } from '../format';
 import { useAsync, useSession } from '../session';
@@ -30,6 +30,17 @@ function download(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** A file picker that looks like a button (the bare browser input is easy to miss). */
+function FileButton({ label, accept, disabled, onFile, variant = 'secondary' }: { label: string; accept: string; disabled?: boolean; onFile: (f: File) => void; variant?: 'primary' | 'secondary' }) {
+  const v = variant === 'primary' ? 'bg-brand-700 text-white hover:bg-charcoal border-brand-700' : 'bg-white text-ink hover:bg-fill border-line';
+  return (
+    <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-sm border px-3 py-1.5 text-sm font-bold transition ${v} ${disabled ? 'pointer-events-none opacity-50' : ''}`}>
+      {label}
+      <input type="file" accept={accept} aria-label={label} className="sr-only" disabled={disabled} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f); }} />
+    </label>
+  );
+}
+
 export function QuantityLine({ q }: { q: Quantity }) {
   const m = q.measurement;
   return (
@@ -48,6 +59,8 @@ export function TakeoffsTab() {
   const [slug, setSlug] = useState('');
   const [tick, setTick] = useState(0);
   const district = useAsync(async () => (slug ? adapter.loadDistrict(slug) : null), [adapter, slug, tick]);
+  // With one district there is nothing to choose: open it straight away.
+  useEffect(() => { if (!slug && districts.data?.length === 1) setSlug(districts.data[0]!.slug); }, [slug, districts.data]);
   if (districts.loading) return <Loading />;
   if (districts.error) return <ErrorBox error={districts.error} onRetry={districts.reload} />;
   return (
@@ -153,6 +166,19 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
     onSaved();
   });
 
+  /** Attach a picture (3D or top-down) to a surface's proposed quantity, after it was saved. */
+  const addPicture = (a: Asset, view: TakeoffImage['view'], file: File) => run('picture', async () => {
+    if (file.size > TAKEOFF_IMAGE_MAX_BYTES) throw new Error(`That picture is ${(file.size / 1e6).toFixed(1)} MB; the limit is ${TAKEOFF_IMAGE_MAX_BYTES / 1e6} MB.`);
+    const q = a.quantities.find((x) => x.status === 'proposed' && x.measurement);
+    if (!q?.measurement) throw new Error('This surface has no proposed measurement to attach a picture to.');
+    const src = await adapter.saveTakeoffImage(d.id, a.id, { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), type: file.type || 'image/jpeg' });
+    const image: TakeoffImage = { src, view, caption: view === '3d' ? '3D view' : 'Top-down view', imageryDate: q.measurement.imageryDate ?? null, attribution: IMAGE_ATTRIBUTION };
+    const images = [...(q.measurement.images ?? []).filter((i) => i.src !== src), image];
+    await adapter.updateAsset(d.id, { ...a, quantities: a.quantities.map((x) => (x === q ? { ...x, measurement: { ...q.measurement!, images } } : x)) });
+    setMsg({ tone: 'success', text: `Added a ${view === '3d' ? '3D' : 'top-down'} picture to ${campusName(a.campusId)} · ${a.name}.` });
+    onSaved();
+  });
+
   const decide = (list: Asset[], ok: boolean) => run('approve', async () => {
     for (const a of list) await adapter.updateAsset(d.id, ok ? approveProposed(a) : rejectProposed(a));
     setMsg({ tone: 'success', text: `${ok ? 'Approved' : 'Rejected'} takeoff quantities on ${list.length} surface${list.length === 1 ? '' : 's'}.${ok ? ' Estimates now use them.' : ''}` });
@@ -192,7 +218,7 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
         </Card>
         <Card title="3. Optional: upload a checked KMZ">
           <p className="mb-2 text-sm text-slate-600">Read in your browser. Nothing is saved until you choose to.</p>
-          <input type="file" accept=".kml,.kmz" className="text-sm" disabled={!!busy} onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+          <FileButton label={busy === 'file' ? 'Reading…' : 'Upload KMZ or KML'} accept=".kml,.kmz" variant="primary" disabled={!!busy} onFile={onFile} />
           <p className="mt-2 text-xs text-slate-500">{measured} of {assets.length} surfaces have a quantity in use. {awaiting.length} awaiting approval.</p>
         </Card>
       </div>
@@ -251,7 +277,9 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
                   {a.quantities.filter((q) => q.status !== 'proposed' && a.quantities.some((p) => p.status === 'proposed' && p.unit === q.unit)).map((q, i) => <div key={`c${i}`} className="text-xs text-slate-500">Replaces: <QuantityLine q={q} /></div>)}
                   <TakeoffImages images={imagesOf(a.quantities, true)} />
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <FileButton label="Add 3D picture" accept="image/jpeg,image/png,image/webp" disabled={!!busy} onFile={(f) => addPicture(a, '3d', f)} />
+                  <FileButton label="Add top-down picture" accept="image/jpeg,image/png,image/webp" disabled={!!busy} onFile={(f) => addPicture(a, 'top_down', f)} />
                   <Button variant="ghost" disabled={!!busy} onClick={() => decide([a], false)}>Reject</Button>
                   <Button disabled={!!busy} onClick={() => decide([a], true)}>Approve</Button>
                 </div>
