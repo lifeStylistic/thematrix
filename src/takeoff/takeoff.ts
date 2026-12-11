@@ -22,7 +22,7 @@ export type TakeoffCategory =
   | 'track_outer' | 'track_infield';
 
 export const CATEGORY_LABELS: Record<TakeoffCategory, string> = {
-  track_lanes: 'Track lanes', track_dzone_north: 'D-zone north', track_dzone_south: 'D-zone south', track_other: 'Track (other surfaced area)',
+  track_lanes: 'Track lanes', track_dzone_north: 'D-zone (north or east end)', track_dzone_south: 'D-zone (south or west end)', track_other: 'Track (other surfaced area)',
   runway: 'Runway', landing_pit: 'Landing pit', synthetic_turf: 'Synthetic turf', natural_grass: 'Natural grass',
   baseball_infield: 'Baseball infield', baseball_outfield: 'Baseball outfield', softball_infield: 'Softball infield', softball_outfield: 'Softball outfield',
   warning_track: 'Warning track', tennis_court: 'Tennis court', pickleball_court: 'Pickleball court', basketball_court: 'Basketball court',
