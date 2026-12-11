@@ -153,4 +153,48 @@ do $$ declare n int; begin
   select count(*) into n from storage.objects where bucket_id = 'takeoff-images'; assert n = 0, 'ungranted user sees no pictures';
 end $$;
 reset role;
+
+-- Automatic takeoff queue: admins request; districts and strangers see nothing; only the service runner claims.
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select public.dfp_request_takeoff((select id from public.districts where slug = 'district-a'), null, 'fixture', 'Testville', 25) is not null as requested;
+do $$ declare n int; begin
+  select count(*) into n from public.takeoff_job_campuses; assert n = 1, 'one queue row per campus';
+  begin
+    perform public.dfp_request_takeoff((select id from public.districts where slug = 'district-a'), null, 'fixture', 'Testville', 25);
+    assert false, 'second open takeoff for the same district must be refused';
+  exception when unique_violation then null;
+  end;
+  begin
+    perform * from public.dfp_claim_takeoff_campus(60);
+    assert false, 'admins must not claim runner work';
+  exception when insufficient_privilege then null;
+  end;
+  update public.takeoff_job_campuses set status = 'done';
+  select count(*) into n from public.takeoff_job_campuses where status = 'done'; assert n = 0, 'queue rows are written only by RPCs';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ declare n int; begin
+  select count(*) into n from public.takeoff_jobs; assert n = 0, 'district users cannot see takeoff jobs';
+  begin
+    perform public.dfp_request_takeoff((select id from public.districts limit 1), null, 'fixture', 'Testville', 25);
+    assert false, 'district users cannot request a takeoff';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+grant select, insert, update, delete on all tables in schema public to service_role; -- as on Supabase
+select set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, false);
+set role service_role;
+do $$ declare r record; n int; begin
+  select * into r from public.dfp_claim_takeoff_campus(60);
+  assert r.status = 'running' and r.attempts = 1, 'runner claims the queued campus';
+  select count(*) into n from public.dfp_claim_takeoff_campus(60); assert n = 0, 'a leased campus is not claimed twice';
+  perform public.dfp_update_takeoff_campus(r.id, 'waiting', 'detect', '{"imagery":{"source":"fixture"}}'::jsonb, 0.5, 'Imagery ready');
+  select count(*) into n from public.takeoff_jobs where status = 'waiting' and cost_usd = 0.5; assert n = 1, 'job rolls up status and cost';
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', false);
 select 'ALL SQL TESTS PASSED' as result;

@@ -72,6 +72,15 @@ export interface TakeoffImageFile { name: string; bytes: Uint8Array; type: strin
 export const TAKEOFF_IMAGE_MAX_BYTES = 3_000_000;
 export const TAKEOFF_IMAGE_BUCKET = 'takeoff-images';
 
+/** Automatic takeoff (docs/auto-takeoff.md): one job per request, one row per campus. */
+export interface AutoTakeoffCampus { id: string; campusId: string; status: 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'skipped' | 'cancelled'; step: string; attempts: number; costUsd: number; message: string | null; updatedAt: string; imagery: { source: string; gsdM: number; capturedOn: string | null; attribution: string } | null }
+export interface AutoTakeoffJob { id: string; status: 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled'; imagerySource: string; searchArea: string | null; spendCapUsd: number; costUsd: number; requestedBy: string | null; createdAt: string; campuses: AutoTakeoffCampus[] }
+export interface AutoTakeoffStatus { jobs: AutoTakeoffJob[]; setupGaps: string[]; liveOnly: boolean }
+export interface AutoTakeoffRequest { districtId: string; campusIds: string[] | null; imagerySource: string; searchArea: string; spendCapUsd: number }
+/** A district- or county-supplied orthophoto: north-up PNG/JPEG with its edge coordinates. */
+export interface TakeoffImageryUpload { file: TakeoffImageFile; width: number; height: number; west: number; south: number; east: number; north: number; capturedOn: string | null; attribution: string }
+export const TAKEOFF_IMAGERY_MAX_BYTES = 25_000_000;
+
 export interface AccessGrant { email: string; role: Role; districtId: string | null; label: string | null; linked: boolean }
 export interface AuditEntry { at: string; action: string; label: string | null; districtId: string | null; detail: unknown }
 export interface AuthoritativeCalc { result: PlanResult; calculatedAt: string; priceRevision: number; publishedAt: string }
@@ -117,6 +126,11 @@ export interface DataAdapter {
   saveTakeoffImage(districtId: string, assetId: string, file: TakeoffImageFile): Promise<string>;
   /** A URL the browser can show for a stored takeoff picture. */
   takeoffImageUrl(src: string): Promise<string>;
+  /** Automatic takeoff (admin, live site only). */
+  autoTakeoffStatus(districtId: string): Promise<AutoTakeoffStatus>;
+  requestAutoTakeoff(r: AutoTakeoffRequest): Promise<{ jobId: string; started: boolean }>;
+  cancelAutoTakeoff(jobId: string): Promise<void>;
+  uploadTakeoffImagery(districtId: string, u: TakeoffImageryUpload): Promise<void>;
   addInspection(districtId: string, i: Omit<Inspection, 'id'>): Promise<void>;
   addServiceRecord(districtId: string, r: Omit<ServiceRecord, 'id'>): Promise<void>;
   saveRentalProfile(districtId: string, p: RentalProfile): Promise<void>;

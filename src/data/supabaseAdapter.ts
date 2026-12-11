@@ -7,7 +7,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Asset, Inspection, PriceBook, Product, RentalProfile, ServiceRecord, WorkScope } from '../engine/types';
 import type { ImportPreview } from '../import/diff';
 import { scenarioBodySchema, type ImportBundle, type PriceBookContent, type ScenarioBody } from '../schema';
-import { ConflictError, TAKEOFF_IMAGE_BUCKET, TAKEOFF_IMAGE_MAX_BYTES, type TakeoffImageFile, type AccessGrant, type AuditEntry, type AuthoritativeCalc, type DataAdapter, type DistrictDetail, type DistrictSummary, type PriceBookVersion, type Role, type SavedScenario, type Who } from './adapter';
+import { ConflictError, TAKEOFF_IMAGERY_MAX_BYTES, type AutoTakeoffCampus, type AutoTakeoffJob, type AutoTakeoffRequest, type AutoTakeoffStatus, type TakeoffImageryUpload, TAKEOFF_IMAGE_BUCKET, TAKEOFF_IMAGE_MAX_BYTES, type TakeoffImageFile, type AccessGrant, type AuditEntry, type AuthoritativeCalc, type DataAdapter, type DistrictDetail, type DistrictSummary, type PriceBookVersion, type Role, type SavedScenario, type Who } from './adapter';
 import { toDistrict, toPriceBook, type AssetRow, type CampusRow, type DistrictRow, type InspectionRow, type LastCalc, type PriceBookRow, type RentalRow, type ScenarioRow, type ServiceRow } from './mappers';
 
 function rowToScenario(r: ScenarioRow): SavedScenario {
@@ -192,6 +192,39 @@ export class SupabaseAdapter implements DataAdapter {
     const { data, error } = await this.sb.storage.from(bucket!).createSignedUrl(rest.join('/'), 3600);
     if (error || !data) throw new Error(error?.message ?? 'Picture not found.');
     return data.signedUrl;
+  }
+  async autoTakeoffStatus(districtId: string): Promise<AutoTakeoffStatus> {
+    type J = { id: string; status: AutoTakeoffJob['status']; imagery_source: string; search_area: string | null; spend_cap_usd: number | string; cost_usd: number | string; requested_label: string | null; created_at: string };
+    type C = { id: string; job_id: string; campus_id: string; status: AutoTakeoffCampus['status']; step: string; attempts: number; cost_usd: number | string; message: string | null; updated_at: string; state: { imagery?: { source: string; gsdM: number; capturedOn: string | null; attribution: string } } | null };
+    const r = await this.fn<{ jobs: J[]; campuses: C[]; setupGaps: string[] }>('takeoff-request', { kind: 'list', districtId });
+    const jobs = r.jobs.map((j): AutoTakeoffJob => ({
+      id: j.id, status: j.status, imagerySource: j.imagery_source, searchArea: j.search_area, spendCapUsd: Number(j.spend_cap_usd), costUsd: Number(j.cost_usd), requestedBy: j.requested_label, createdAt: j.created_at,
+      campuses: r.campuses.filter((c) => c.job_id === j.id).map((c) => ({ id: c.id, campusId: c.campus_id, status: c.status, step: c.step, attempts: c.attempts, costUsd: Number(c.cost_usd), message: c.message, updatedAt: c.updated_at, imagery: c.state?.imagery ? { source: c.state.imagery.source, gsdM: c.state.imagery.gsdM, capturedOn: c.state.imagery.capturedOn, attribution: c.state.imagery.attribution } : null })),
+    }));
+    return { jobs, setupGaps: r.setupGaps, liveOnly: false };
+  }
+  async requestAutoTakeoff(req: AutoTakeoffRequest) {
+    return this.fn<{ jobId: string; started: boolean }>('takeoff-request', { kind: 'request', ...req });
+  }
+  async cancelAutoTakeoff(jobId: string) {
+    await this.fn('takeoff-request', { kind: 'cancel', jobId });
+  }
+  /** Stores the image in the private takeoff-imagery bucket and adds it to the district's upload index. */
+  async uploadTakeoffImagery(districtId: string, u: TakeoffImageryUpload) {
+    if (u.file.bytes.length > TAKEOFF_IMAGERY_MAX_BYTES) throw new Error(`${u.file.name}: images over 25 MB are not stored. Crop it to the campuses first.`);
+    if (!(u.west < u.east && u.south < u.north)) throw new Error('West must be less than east, and south less than north.');
+    const mime = u.file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const bucket = this.sb.storage.from('takeoff-imagery');
+    const path = `${districtId}/uploads/${Date.now()}-${u.file.name.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80)}`;
+    const up = await bucket.upload(path, new Blob([new Uint8Array(u.file.bytes)], { type: mime }), { contentType: mime });
+    if (up.error) throw new Error(`${u.file.name}: ${up.error.message}`);
+    const indexPath = `${districtId}/uploads/index.json`;
+    let index: unknown[] = [];
+    const cur = await bucket.download(indexPath);
+    if (cur.data) { try { index = JSON.parse(await cur.data.text()) as unknown[]; } catch { index = []; } }
+    index.push({ path, bbox: { west: u.west, south: u.south, east: u.east, north: u.north }, capturedOn: u.capturedOn, attribution: u.attribution, mime, width: u.width, height: u.height });
+    const w = await bucket.upload(indexPath, new Blob([JSON.stringify(index, null, 1)], { type: 'application/json' }), { contentType: 'application/json', upsert: true });
+    if (w.error) throw new Error(`Image stored, but the index could not be updated: ${w.error.message}`);
   }
   async addInspection(districtId: string, i: Omit<Inspection, 'id'>) {
     await this.fn('admin-records', { kind: 'inspection', districtId, inspection: i });
