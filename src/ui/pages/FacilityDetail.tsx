@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { Asset, Condition, Inspection, ServiceRecord, Unit, WorkType } from '../../engine/types';
 import { Badge, Button, Card, ErrorBox, Field, inputCls, Loading, Notice, NumberInput, StatusBadge } from '../kit';
-import { CATEGORY_LABEL, dateOnly, money, num, WORK_LABEL } from '../format';
+import { CATEGORY_LABEL, dateOnly, money, WORK_LABEL } from '../format';
 import { useSession } from '../session';
+import { approveProposed, rejectProposed } from '../../takeoff/takeoff';
+import { QuantityLine } from './Takeoffs';
 import { blankScenario, runLocal, useDistrict, type DistrictData } from '../useDistrict';
 
 export function FacilityDetail() {
@@ -18,7 +20,7 @@ export function FacilityDetail() {
 }
 
 function Detail({ data, asset, reload }: { data: DistrictData; asset: Asset; reload: () => void }) {
-  const { base, who } = useSession();
+  const { base, who, adapter } = useSession();
   const { district, book } = data;
   const scenario = data.scenarios.find((s) => !s.archived);
   const result = useMemo(() => runLocal(data, scenario?.body ?? blankScenario(), scenario?.id, scenario?.name), [data, scenario]);
@@ -55,7 +57,15 @@ function Detail({ data, asset, reload }: { data: DistrictData; asset: Asset; rel
         <Card title="Surface">
           <dl className="grid grid-cols-[10rem_1fr] gap-y-2 text-sm">
             <dt className="text-slate-500">Quantities</dt>
-            <dd>{asset.quantities.length ? asset.quantities.map((q) => <div key={q.unit}>{num(q.value)} {q.unit} <StatusBadge status={q.status} /></div>) : <span className="text-amber-700">Not measured yet, so work here cannot be priced</span>}</dd>
+            <dd>
+              {asset.quantities.length ? asset.quantities.map((q, i) => <div key={i}><QuantityLine q={q} /></div>) : <span className="text-amber-700">Not measured yet, so work here cannot be priced</span>}
+              {asset.quantities.some((q) => q.status === 'proposed') && (
+                <div className="mt-1 text-xs text-slate-600">
+                  A satellite takeoff proposed this quantity. It is not used in any estimate until an administrator approves it.
+                  {isAdmin && <span className="ml-2 inline-flex gap-2"><Button variant="ghost" onClick={async () => { await adapter.updateAsset(district.id, rejectProposed(asset)); reload(); }}>Reject</Button><Button onClick={async () => { await adapter.updateAsset(district.id, approveProposed(asset)); reload(); }}>Approve takeoff</Button></span>}
+                </div>
+              )}
+            </dd>
             <dt className="text-slate-500">Existing product</dt>
             <dd>{asset.existing.productName ?? '—'}{asset.existing.manufacturer && <span className="text-slate-500"> by {asset.existing.manufacturer}</span>}<div className="text-xs text-slate-500">As recorded in the district's files; never renamed.</div></dd>
             <dt className="text-slate-500">Catalog match</dt>

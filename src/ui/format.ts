@@ -18,7 +18,7 @@ export const CATEGORY_LABEL: Record<SurfaceCategory, string> = { track: 'Running
 export const WORK_LABEL: Record<WorkType, string> = {
   inspection: 'Inspection', cleaning: 'Cleaning', repair: 'Repair', restripe: 'Restripe', wash_restripe: 'Wash & restripe', resurface: 'Resurface', replacement: 'Replacement', removal: 'Removal',
 };
-export const STATUS_LABEL: Record<DataStatus, string> = { approved: 'Approved', placeholder: 'Placeholder', historical: 'Historical', synthetic: 'Synthetic demo', unknown: 'Unknown' };
+export const STATUS_LABEL: Record<DataStatus, string> = { approved: 'Approved', placeholder: 'Placeholder', historical: 'Historical', synthetic: 'Synthetic demo', unknown: 'Unknown', proposed: 'Proposed, awaiting approval' };
 
 /** Colors per cost category, shared by charts and the timeline so they read as one system. */
 // Validated categorical order (dataviz validate_palette.js, light surface): Beynon red, blue, FieldTurf green, purple.

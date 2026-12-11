@@ -9,7 +9,15 @@ import type { PriceBook, Product, Scenario, WorkScope } from '../engine/types';
 
 const year = z.number().int().min(1950).max(2150);
 const money = z.number().finite();
-const status = z.enum(['approved', 'placeholder', 'historical', 'synthetic', 'unknown']);
+const status = z.enum(['approved', 'placeholder', 'historical', 'synthetic', 'unknown', 'proposed']);
+export const measurementSchema = z.object({
+  method: z.string().min(1).max(200),
+  measurementStatus: z.enum(['surveyed', 'imagery_measured', 'geometry_calculated', 'estimated']),
+  imageryDate: z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/).nullable(),
+  polygonCount: z.number().int().min(0),
+  source: z.string().max(500),
+  measuredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
 const unit = z.enum(['SF', 'SY', 'LF', 'EA', 'LS']);
 const category = z.enum(['track', 'turf', 'court', 'gym_floor', 'other']);
 export const workType = z.enum(['inspection', 'cleaning', 'repair', 'restripe', 'wash_restripe', 'resurface', 'replacement', 'removal']);
@@ -196,7 +204,8 @@ export function toScenario(id: string, districtId: string, name: string, body: S
 
 // ------------------------------------------------------------------ imports
 
-const quantity = z.object({ value: z.number().positive(), unit, status, sourceRef: z.string().optional() });
+export const quantitySchema = z.object({ value: z.number().positive(), unit, status, sourceRef: z.string().optional(), measurement: measurementSchema.optional() });
+const quantity = quantitySchema;
 
 export const importBundleSchema = z.object({
   format: z.literal('dfp-import/1'),

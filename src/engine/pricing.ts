@@ -78,9 +78,11 @@ export function workCost(item: PriceItem, qty: number): WorkCost | null {
 
 export function assetQuantity(asset: Asset, unit: Unit): number | null {
   if (unit === 'LS') return 1;
-  const exact = asset.quantities.find((q) => q.unit === unit);
+  // A proposed (measured but unapproved) quantity never prices work: blank is unknown, not a guess.
+  const usable = asset.quantities.filter((q) => q.status !== 'proposed');
+  const exact = usable.find((q) => q.unit === unit);
   if (exact) return exact.value;
-  const conv = asset.quantities.find((q) => canConvert(q.unit, unit));
+  const conv = usable.find((q) => canConvert(q.unit, unit));
   return conv ? convertQuantity(conv.value, conv.unit, unit) : null;
 }
 

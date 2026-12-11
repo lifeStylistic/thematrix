@@ -60,7 +60,7 @@ export function Notice({ tone = 'info', title, children, actions }: { tone?: 'in
 
 export function StatusBadge({ status }: { status: DataStatus }) {
   if (status === 'approved') return null;
-  const t = { placeholder: 'bg-amber-100 text-amber-800', historical: 'bg-slate-200 text-slate-700', synthetic: 'bg-violet-100 text-violet-800', unknown: 'bg-slate-100 text-slate-600', approved: '' }[status];
+  const t = { placeholder: 'bg-amber-100 text-amber-800', historical: 'bg-slate-200 text-slate-700', synthetic: 'bg-violet-100 text-violet-800', unknown: 'bg-slate-100 text-slate-600', proposed: 'bg-sky-100 text-sky-800', approved: '' }[status];
   return <span className={cx('rounded px-1.5 py-0.5 text-[11px] font-medium', t)}>{STATUS_LABEL[status]}</span>;
 }
 

@@ -12,6 +12,12 @@
  *   npm run dfp -- audit <district-slug> [--scenario <id>]                    (API, admin login)
  *   npm run dfp -- seed-sql                        → production catalog + initial revision SQL
  *
+ * District-wide satellite takeoff (Google Earth). Works from a parsed bundle or workbook, offline:
+ *   npm run dfp -- osm-query --area "Clovis; Fresno" --state California → Overpass query (run it where the network allows)
+ *   npm run dfp -- takeoff-kit <bundle.json|file.xlsx> [--district <slug>] [--osm overpass.json] --out kit.kml
+ *   npm run dfp -- takeoff <measured.kmz|.kml> <bundle.json|file.xlsx> [--district <slug>] [--csv out.csv] [--json out.json]
+ * Quantities from `takeoff` are PROPOSED. Save and approve them in Admin → Takeoffs on the site.
+ *
  * API commands read DFP_URL, DFP_SUPABASE_URL, DFP_SUPABASE_ANON_KEY, DFP_ADMIN_EMAIL and
  * DFP_ADMIN_PASSWORD from the environment (.env, never committed).
  */
@@ -21,6 +27,20 @@ import { parseFacilityMatrix } from '../src/import/facilityMatrix';
 import { readXlsx, sha256Hex } from '../src/import/xlsx';
 import { importBundleSchema, priceBookContentSchema, validatePriceBook, type ImportBundle } from '../src/schema';
 import { initialPriceBookContent, productionProducts, productionScopes } from '../src/catalog/productionSeed';
+import type { Asset, Campus } from '../src/engine/types';
+import { buildKitKml } from '../src/takeoff/kit';
+import { readKmlFile } from '../src/takeoff/kml';
+import { matchOsm, overpassQuery, parseSearchArea } from '../src/takeoff/osm';
+import { CATEGORY_LABELS, runTakeoff, takeoffCsv } from '../src/takeoff/takeoff';
+
+/** Campuses and surfaces from an import bundle, keyed by their external keys. */
+function bundleDistrict(b: ImportBundle): { campuses: Campus[]; assets: Asset[] } {
+  return {
+    campuses: b.campuses.map((c) => ({ id: c.externalKey, name: c.name })),
+    assets: b.assets.map((a) => ({ id: a.externalKey, campusId: a.campusKey, name: a.name, category: a.category, quantities: a.quantities, existing: { manufacturer: a.existing.manufacturer, productName: a.existing.productName, mappedProductId: null, mappingApproved: false }, components: [], status: 'active' as const })),
+  };
+}
+const todayIso = () => new Date().toISOString().slice(0, 10);
 
 const args = process.argv.slice(2);
 const cmd = args[0];
@@ -130,6 +150,40 @@ async function main() {
   end if;
 end $$;`);
       console.log(lines.join('\n'));
+      break;
+    }
+    case 'osm-query': {
+      const area = parseSearchArea(flag('area') ?? '', flag('state'));
+      if (!area) throw new Error('--area "Town; Town" or --area "south,west,north,east" is required');
+      console.log(overpassQuery(area));
+      break;
+    }
+    case 'takeoff-kit': {
+      const b = await loadBundle(args[1]!);
+      const d = bundleDistrict(b);
+      const osmPath = flag('osm');
+      const osm = osmPath ? matchOsm(d.campuses, JSON.parse(readFileSync(osmPath, 'utf8'))) : null;
+      if (osm) console.error(`OpenStreetMap: ${osm.campuses.filter((c) => c.school).length}/${d.campuses.length} campuses found, ${osm.campuses.reduce((s, c) => s + c.surfaces.length, 0)} surfaces.`);
+      const kml = buildKitKml({ districtName: b.district.name, campuses: d.campuses, assets: d.assets, osm, generatedOn: todayIso() });
+      const out = flag('out');
+      if (out) writeFileSync(out, kml);
+      else console.log(kml);
+      break;
+    }
+    case 'takeoff': {
+      const kmz = args[1]!;
+      const b = await loadBundle(args[2]!);
+      const d = bundleDistrict(b);
+      const bytes = new Uint8Array(readFileSync(kmz));
+      const res = runTakeoff({ district: d, root: readKmlFile(kmz, bytes), sourceDocument: `${basename(kmz)} (sha256 ${(await sha256Hex(bytes)).slice(0, 12)})`, method: 'Google Earth Pro polygons (KML)', measuredOn: todayIso() });
+      for (const a of res.assets) console.error(`${a.campusName} · ${a.assetName}: ${a.proposed.map((q) => `${q.value} ${q.unit} (${q.measurement?.measurementStatus})`).join(', ') || 'nothing to add'}  [${a.breakdown.map((x) => `${CATEGORY_LABELS[x.category]} ${x.areaSf}`).join(' + ')}]`);
+      console.error(`\n${res.rows.length} outlines, ${res.assets.length} surfaces matched, ${res.assetsMissing.length} surfaces without outlines, ${res.campusesMissing.length} campuses without outlines.`);
+      for (const i of res.issues) if (i.severity !== 'info') console.error(`  [${i.severity}] ${i.message}`);
+      const csv = flag('csv');
+      if (csv) writeFileSync(csv, takeoffCsv(b.district.slug, res, d));
+      const json = flag('json');
+      if (json) writeFileSync(json, JSON.stringify(res, (k, v) => (k === 'polygon' ? undefined : v), 2));
+      console.error('Quantities are PROPOSED. Upload the same KMZ in Admin → Takeoffs to save them, then approve.');
       break;
     }
     default:

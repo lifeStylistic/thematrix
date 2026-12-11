@@ -23,8 +23,22 @@ export type WorkType =
 
 export type CostCategory = 'capital' | 'maintenance' | 'operating';
 
-/** How sure we are of an assumption. 'placeholder' and 'synthetic' never look final in the UI. */
-export type DataStatus = 'approved' | 'placeholder' | 'historical' | 'synthetic' | 'unknown';
+/** How sure we are of an assumption. 'placeholder' and 'synthetic' never look final in the UI.
+ *  'proposed' = measured (e.g. a satellite takeoff) but not yet approved by an administrator;
+ *  the engine never prices from a proposed quantity. */
+export type DataStatus = 'approved' | 'placeholder' | 'historical' | 'synthetic' | 'unknown' | 'proposed';
+
+/** How a quantity was measured (takeoff skill statuses). */
+export type MeasurementStatus = 'surveyed' | 'imagery_measured' | 'geometry_calculated' | 'estimated';
+
+export interface QuantityMeasurement {
+  method: string; // e.g. 'Google Earth Pro polygons (KML)', 'OpenStreetMap geometry'
+  measurementStatus: MeasurementStatus;
+  imageryDate: string | null; // YYYY, YYYY-MM or YYYY-MM-DD as recorded; null = not recorded
+  polygonCount: number;
+  source: string; // file name + checksum, or query
+  measuredOn: string; // YYYY-MM-DD the takeoff was run
+}
 
 export type Condition = 'Good' | 'Fair' | 'Poor' | 'Critical';
 
@@ -187,6 +201,8 @@ export interface Quantity {
   unit: Unit;
   status: DataStatus;
   sourceRef?: string;
+  /** Present when the quantity came from a takeoff. Preliminary, not construction-grade. */
+  measurement?: QuantityMeasurement;
 }
 
 export interface AssetComponent {

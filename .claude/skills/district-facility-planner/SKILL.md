@@ -42,6 +42,13 @@ duplicates are skipped and conflicts keep the existing record. Report conflicts 
 Small edits (a measured quantity, an install year, one inspection) can be made in the app by an
 administrator on the facility page. Batch edits go through an import.
 
+## takeoff (district-wide surface quantities from Google Earth)
+Follow `docs/takeoff-workflow.md`. In short: Admin → Takeoffs → (optional) Find in OpenStreetMap →
+Download Google Earth kit → James measures in Google Earth Pro and saves KMZ → upload → review the
+issues → Save as proposed → James approves. Never approve on James's behalf, never type a quantity that
+was not measured, and report imagery dates and anything unmatched. Offline: `npm run dfp -- takeoff-kit`
+and `npm run dfp -- takeoff` with the parsed bundle.
+
 ## audit
 `npm run dfp -- audit <slug>` (or Admin → Data audit). Report errors first, then warnings, grouped by
 quantities, pricing, inspections, products, lifecycle and finance, with the checksum.

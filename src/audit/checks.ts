@@ -23,7 +23,11 @@ export function auditPlan(book: PriceBook, district: District, result: PlanResul
   const f: AuditFinding[] = [];
   for (const a of district.assets) {
     if (a.status === 'retired') continue;
-    if (!a.quantities.length) f.push({ severity: 'warning', area: 'quantities', message: `${a.name}: no measured quantity, so work cannot be priced.`, assetId: a.id });
+    const usable = a.quantities.filter((q) => q.status !== 'proposed');
+    const proposed = a.quantities.filter((q) => q.status === 'proposed');
+    if (!usable.length && proposed.length) f.push({ severity: 'warning', area: 'quantities', message: `${a.name}: takeoff quantity awaiting approval, so work cannot be priced yet.`, assetId: a.id });
+    else if (!usable.length) f.push({ severity: 'warning', area: 'quantities', message: `${a.name}: no measured quantity, so work cannot be priced.`, assetId: a.id });
+    for (const q of a.quantities) if (q.measurement?.measurementStatus === 'estimated' && q.status === 'approved') f.push({ severity: 'info', area: 'quantities', message: `${a.name}: ${q.unit} quantity is estimated from map geometry, not measured from imagery or survey.`, assetId: a.id });
     if (a.existing.manufacturer && !a.existing.mappingApproved) f.push({ severity: 'info', area: 'products', message: `${a.name}: existing product "${a.existing.productName ?? a.existing.manufacturer}" has no approved Tarkett mapping.`, assetId: a.id });
     for (const c of a.components) {
       if (c.lifeYears === null) f.push({ severity: 'warning', area: 'lifecycle', message: `${a.name}: ${c.label} has no life span.`, assetId: a.id });
