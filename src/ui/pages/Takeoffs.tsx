@@ -4,7 +4,7 @@ import type { Asset, Quantity } from '../../engine/types';
 import { sha256Hex } from '../../import/xlsx';
 import { buildKitKml } from '../../takeoff/kit';
 import { parseKml, readKmlFile } from '../../takeoff/kml';
-import { matchOsm, OSM_ATTRIBUTION, OVERPASS_URL, overpassQuery, parseSearchArea, type OsmDistrictResult } from '../../takeoff/osm';
+import { fetchOverpass, matchOsm, OSM_ATTRIBUTION, overpassQuery, parseSearchArea, type OsmDistrictResult } from '../../takeoff/osm';
 import { applyProposal, approveProposed, CATEGORY_LABELS, rejectProposed, runTakeoff, takeoffCsv, type TakeoffResult } from '../../takeoff/takeoff';
 import type { DistrictDetail } from '../../data/adapter';
 import { Badge, Button, Card, ErrorBox, Field, inputCls, Loading, Notice } from '../kit';
@@ -45,9 +45,9 @@ export function TakeoffsTab() {
     <div className="space-y-4">
       <Card title="District-wide satellite takeoff">
         <p className="mb-3 text-sm text-slate-600">
-          Measures every outdoor surface in a district from satellite imagery, campus by campus, using Google Earth. Download the kit, draw (or check) the outlines in Google Earth Pro,
-          and upload the saved KMZ. Measured quantities are saved as <strong>proposed</strong>: they appear on each facility but price nothing until you approve them.
-          Results are preliminary and imagery-derived, not construction-grade.
+          Measures every outdoor track, field and court in a district automatically, campus by campus, from mapped outlines. Check or add surfaces in Google Earth only if you want to.
+          Measured quantities are saved as <strong>proposed</strong>: they appear on each facility but price nothing until you approve them.
+          Results are preliminary, not construction-grade.
         </p>
         <Field label="District">
           <select className={`${inputCls} max-w-sm`} value={slug} onChange={(e) => setSlug(e.target.value)}>
@@ -87,23 +87,19 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
     setPick(new Set(res.assets.filter((a) => a.proposed.length).map((a) => a.assetId)));
   }
 
-  const findOsm = () => run('osm', async () => {
+  const kit = (m: OsmDistrictResult | null = osm) => buildKitKml({ districtName: d.name, campuses: d.campuses, assets, osm: m, generatedOn: today() });
+
+  const runAuto = () => run('osm', async () => {
     const sa = parseSearchArea(area, state.trim() || undefined);
     if (!sa) throw new Error('Enter town or city names separated by ";" (e.g. "Clovis; Fresno") or a box as south,west,north,east.');
-    const r = await fetch(OVERPASS_URL, { method: 'POST', body: new URLSearchParams({ data: overpassQuery(sa) }) });
-    if (!r.ok) throw new Error(`OpenStreetMap search failed (${r.status}). Try again in a minute, or use a smaller area.`);
-    const m = matchOsm(d.campuses, await r.json());
+    const { elements, server } = await fetchOverpass(overpassQuery(sa));
+    const m = matchOsm(d.campuses, { elements: elements as never });
     setOsm(m);
+    const res = runTakeoff({ district: { campuses: d.campuses, assets }, root: parseKml(kit(m)), sourceDocument: `OpenStreetMap via ${server} (${OSM_ATTRIBUTION}), ${today()}`, method: 'OpenStreetMap geometry', measuredOn: today() });
+    show(res, 'automatic district takeoff');
     const found = m.campuses.filter((c) => c.school).length;
-    setMsg({ tone: found ? 'success' : 'warn', text: `Found ${found} of ${d.campuses.length} campuses and ${m.campuses.reduce((s, c) => s + c.surfaces.length, 0)} mapped surfaces in OpenStreetMap.` });
+    setMsg({ tone: found ? 'success' : 'warn', text: `Found ${found} of ${d.campuses.length} campuses and measured ${res.rows.length} mapped surfaces. Review the table, then save.` });
   });
-
-  const kit = () => buildKitKml({ districtName: d.name, campuses: d.campuses, assets, osm, generatedOn: today() });
-
-  const useOsmAsEstimate = () => {
-    const res = runTakeoff({ district: { campuses: d.campuses, assets }, root: parseKml(kit()), sourceDocument: `OpenStreetMap (${OSM_ATTRIBUTION}), ${today()}`, method: 'OpenStreetMap geometry', measuredOn: today() });
-    show(res, 'OpenStreetMap outlines (unchecked estimates)');
-  };
 
   const onFile = (file: File) => run('file', async () => {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -137,15 +133,15 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
   return (
     <>
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="1. Find surfaces (optional)">
-          <p className="mb-2 text-sm text-slate-600">Looks up every campus and its mapped tracks, fields and courts in OpenStreetMap, so the kit opens with pins and draft outlines. Drafts are estimates to check, not measurements.</p>
+        <Card title="1. Measure the whole district">
+          <p className="mb-2 text-sm text-slate-600">One click finds every campus and measures its mapped tracks, fields and courts from OpenStreetMap outlines. No drawing needed. Results are estimates until checked against imagery and approved.</p>
           <Field label="Towns or cities the district covers" hint='Separate with ";", or give a box as south,west,north,east.'>
             <input className={inputCls} value={area} onChange={(e) => setArea(e.target.value)} placeholder="Clovis; Fresno" />
           </Field>
           <Field label="State" hint="Keeps towns with the same name in other states out.">
             <input className={inputCls} value={state} onChange={(e) => setState(e.target.value)} />
           </Field>
-          <Button className="mt-2" disabled={!!busy} onClick={findOsm}>{busy === 'osm' ? 'Searching…' : 'Find in OpenStreetMap'}</Button>
+          <Button className="mt-2" variant="primary" disabled={!!busy} onClick={runAuto}>{busy === 'osm' ? 'Measuring every campus…' : 'Run district takeoff'}</Button>
           {osm && (
             <details className="mt-2 text-sm">
               <summary className="cursor-pointer">{osm.campuses.filter((c) => c.school).length} of {d.campuses.length} campuses found</summary>
@@ -153,10 +149,9 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
               <p className="mt-1 text-xs text-slate-500">{OSM_ATTRIBUTION}</p>
             </details>
           )}
-          {osm && <Button className="mt-2" variant="ghost" onClick={useOsmAsEstimate}>Preview these outlines as estimates</Button>}
         </Card>
-        <Card title="2. Measure in Google Earth">
-          <p className="mb-2 text-sm text-slate-600">The kit has a folder for every campus and every surface in the planner{osm ? ', a pin to fly to each campus and the OpenStreetMap drafts' : ''}. Open it in Google Earth Pro, note the imagery date, draw or fix the outlines, then right-click the top folder → Save Place As → KMZ.</p>
+        <Card title="2. Optional: check in Google Earth">
+          <p className="mb-2 text-sm text-slate-600">Opens every campus{osm ? ' with the measured outlines' : ''} in Google Earth Pro, a folder per campus and surface. Use it to check outlines against current imagery, or to add a surface that is not mapped; then save as KMZ and upload.</p>
           <Button onClick={() => download(`${fileBase}-takeoff-kit.kml`, kit(), 'application/vnd.google-earth.kml+xml')}>Download Google Earth kit (.kml)</Button>
           <ul className="mt-2 list-disc pl-5 text-xs text-slate-500">
             <li>Tracks: "Track outer edge" + "Track infield edge", plus "D-zone north/south" and "Runway".</li>
@@ -164,7 +159,7 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
             <li>Exchange zones and striping: add "subset" so they are not added twice.</li>
           </ul>
         </Card>
-        <Card title="3. Upload the measured KMZ">
+        <Card title="3. Optional: upload a checked KMZ">
           <p className="mb-2 text-sm text-slate-600">Read in your browser. Nothing is saved until you choose to.</p>
           <input type="file" accept=".kml,.kmz" className="text-sm" disabled={!!busy} onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
           <p className="mt-2 text-xs text-slate-500">{measured} of {assets.length} surfaces have a quantity in use. {awaiting.length} awaiting approval.</p>

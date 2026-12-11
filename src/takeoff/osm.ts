@@ -10,6 +10,34 @@ import { centroidOf, distanceFt, pointInPolygon, type LonLat, type Polygon } fro
 import { matchName, type TakeoffCategory } from './takeoff';
 
 export const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+/** Public Overpass servers, tried in order. The main server refuses some networks outright. */
+export const OVERPASS_URLS = [
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  OVERPASS_URL,
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
+
+/**
+ * Run an Overpass query, falling back to the next server when one answers with an error page,
+ * a ban notice or a timeout. The caller supplies fetch (browser or Node).
+ */
+export async function fetchOverpass(query: string, fetchFn: typeof fetch = fetch, urls = OVERPASS_URLS): Promise<{ elements: unknown[]; server: string }> {
+  const errors: string[] = [];
+  for (const url of urls) {
+    try {
+      const r = await fetchFn(url, { method: 'POST', body: new URLSearchParams({ data: query }) });
+      const text = await r.text();
+      let json: { elements?: unknown[]; error?: string; remark?: string } | null = null;
+      try { json = JSON.parse(text); } catch { /* HTML error page */ }
+      if (r.ok && json && Array.isArray(json.elements) && !json.error && !/runtime error/i.test(json.remark ?? '')) return { elements: json.elements, server: new URL(url).host };
+      errors.push(`${new URL(url).host}: ${json?.error ?? json?.remark ?? text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) ?? r.status}`);
+    } catch (e) {
+      errors.push(`${new URL(url).host}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  throw new Error(`No OpenStreetMap server answered. ${errors.join(' | ')}`);
+}
 export const OSM_ATTRIBUTION = '© OpenStreetMap contributors (ODbL)';
 
 export type SearchArea = { kind: 'bbox'; south: number; west: number; north: number; east: number } | { kind: 'places'; names: string[]; state?: string };
@@ -137,7 +165,16 @@ export interface OsmDistrictResult { campuses: OsmCampusMatch[]; unmatchedSchool
 export function matchOsm(campuses: Campus[], json: { elements?: OverpassEl[] }): OsmDistrictResult {
   const feats = (json.elements ?? []).map((e) => ({ e, f: toFeature(e) })).filter((x): x is { e: OverpassEl; f: OsmFeature } => x.f !== null);
   const schools: OsmSchool[] = feats.filter((x) => x.f.tags.amenity === 'school' && x.f.tags.name).map((x) => ({ ...x.f, name: x.f.tags.name! }));
-  const surfaces: OsmSurface[] = feats.filter((x) => x.f.tags.leisure && x.f.polygons.length).flatMap((x) => { const c = categorize(x.f.tags); return c ? [{ ...x.f, ...c }] : []; });
+  const surfaces: OsmSurface[] = feats.filter((x) => x.f.tags.leisure && x.f.polygons.length).flatMap((x) => {
+    const c = categorize(x.f.tags);
+    if (!c) return [];
+    // Most tracks are mapped as one closed oval that includes the infield. Without an inner ring it
+    // is only the outer edge: never count it as lane area.
+    if (c.category === 'track_lanes' && x.f.polygons.every((p) => p.holes.length === 0))
+      return [{ ...x.f, category: 'track_outer' as const, label: 'Track outer edge', note: 'OpenStreetMap maps this track as a whole oval (infield included); add the infield edge to get lane area' }];
+    if (c.category === 'tennis_court' || c.category === 'pickleball_court') c.note = 'OpenStreetMap court outlines are the playing lines only, not the full surfaced area with runoff';
+    return [{ ...x.f, ...c }];
+  });
   const used = new Set<string>();
   const out: OsmCampusMatch[] = campuses.map((c) => {
     const s = matchName(c.name, schools, (x) => x.name);

@@ -186,6 +186,8 @@ describe('OpenStreetMap first pass and kit', () => {
     expect(high.school?.name).toBe('Clovis High School');
     expect(high.surfaces.map((s) => s.category).sort()).toEqual(['synthetic_turf', 'tennis_court', 'track_lanes']);
     expect(m.unmatchedSchools).toEqual(['Somewhere Else Elementary']);
+    const oval = { type: 'way', id: 7, tags: { leisure: 'track', sport: 'running' }, geometry: ll(rect(170, 90)) }; // whole oval, infield included
+    expect(matchOsm(campuses, { elements: [json.elements[0], oval] } as never).campuses[0]!.surfaces[0]!.category).toBe('track_outer');
     const kit = buildKitKml({ districtName: 'Clovis Unified', campuses, assets, osm: m, generatedOn: '2026-12-11' });
     expect(kit).toContain('(fly here)');
     const res = runTakeoff({ district, root: parseKml(kit), sourceDocument: 'kit', method: 'OpenStreetMap geometry', measuredOn: '2026-12-11' });
@@ -206,5 +208,20 @@ describe('file shapes', () => {
     const k = `<kml><Folder><name>Clovis High School</name><Folder><name>Synthetic Turf Field</name>${poly('Turf field', rect(110, 60))}</Folder></Folder></kml>`;
     const res = runTakeoff({ district, root: parseKml(k), sourceDocument: 'k', method: 'm', measuredOn: '2026-12-11' });
     expect(res.assets.map((a) => a.assetId)).toEqual(['a-turf']);
+  });
+});
+
+describe('Overpass fallback', () => {
+  it('skips a server that answers with a ban or an error page and uses the next one', async () => {
+    const { fetchOverpass } = await import('../src/takeoff/osm');
+    const replies = [
+      new Response('{"error": "Your queries are permanently banned"}', { status: 200 }),
+      new Response('<html>runtime error</html>', { status: 200 }),
+      new Response('{"elements":[{"type":"node","id":1}]}', { status: 200 }),
+    ];
+    const r = await fetchOverpass('q', (async () => replies.shift()!) as never, ['https://a.example/x', 'https://b.example/x', 'https://c.example/x']);
+    expect(r.server).toBe('c.example');
+    expect(r.elements.length).toBe(1);
+    await expect(fetchOverpass('q', (async () => new Response('nope', { status: 504 })) as never, ['https://a.example/x'])).rejects.toThrow(/No OpenStreetMap server answered/);
   });
 });
