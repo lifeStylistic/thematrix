@@ -11,6 +11,7 @@ import { Badge, Button, Card, ErrorBox, Field, inputCls, Loading, Notice } from 
 import { num, STATUS_LABEL } from '../format';
 import { useAsync, useSession } from '../session';
 import { imagesOf, TakeoffImages } from '../takeoffImages';
+import { AutoTakeoffCard } from './AutoTakeoff';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const MEAS_LABEL = { surveyed: 'Surveyed', imagery_measured: 'Measured from imagery', geometry_calculated: 'Calculated from measured outlines', estimated: 'Estimate (OpenStreetMap, unchecked)' } as const;
@@ -81,6 +82,7 @@ export function TakeoffsTab() {
       {district.loading && slug && <Loading />}
       {district.error && <ErrorBox error={district.error} onRetry={district.reload} />}
       {district.data && <DistrictTakeoff key={district.data.id} d={district.data} base={base} onSaved={() => setTick((t) => t + 1)} />}
+      {district.data && <AutoTakeoffCard key={`auto-${district.data.id}`} d={district.data} />}
     </div>
   );
 }

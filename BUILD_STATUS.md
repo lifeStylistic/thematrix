@@ -45,6 +45,10 @@ _Last updated 2026-12-10. Read this first when continuing the build in a new ses
   each surface's proposed quantities (`measurement.images`) and shown at approval. Private storage
   bucket `takeoff-images` (migration `20261211000004_takeoff_images.sql`, RLS tested in `tests/sql`).
 
+- Automatic takeoff, phase 1 (2026-12-11): queue + background runner + watchdog, Request takeoff on Admin → Takeoffs,
+  uploaded/synthetic imagery, OSM campus finding. Measuring (phase 2) not built yet; provider APIs off until licensed.
+  See `docs/auto-takeoff.md`.
+
 ## Next (in order)
 1. Deploy (needs James's approval: Supabase is billable). Create the Netlify site linked to this repo
    (production branch `main`), create the Supabase project, apply migrations, set `SUPABASE_URL` /
