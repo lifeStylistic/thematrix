@@ -17,6 +17,14 @@ export const measurementSchema = z.object({
   polygonCount: z.number().int().min(0),
   source: z.string().max(500),
   measuredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  images: z.array(z.object({
+    // stored pictures only: a storage path (live) or an inline image (demo, size-capped)
+    src: z.string().max(1_500_000).regex(/^(storage:[a-z0-9-]+\/[A-Za-z0-9._\/-]+|data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+)$/),
+    view: z.enum(['3d', 'top_down', 'photo']),
+    caption: z.string().max(300),
+    imageryDate: z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/).nullable(),
+    attribution: z.string().min(1).max(200),
+  })).max(12).optional(),
 });
 const unit = z.enum(['SF', 'SY', 'LF', 'EA', 'LS']);
 const category = z.enum(['track', 'turf', 'court', 'gym_floor', 'other']);

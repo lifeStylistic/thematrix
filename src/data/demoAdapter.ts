@@ -7,7 +7,7 @@ import type { Asset, Inspection, PriceBook, Product, RentalProfile, ServiceRecor
 import { previewImport, type ImportSnapshot, inspectionFingerprint, serviceFingerprint } from '../import/diff';
 import { priceBookContentSchema, scenarioBodySchema, toScenario, validatePriceBook, type ImportBundle, type PriceBookContent, type ScenarioBody } from '../schema';
 import { demoDistrict, demoPriceBook, demoScenarioBodies } from '../demo/demoData';
-import { ConflictError, type AccessGrant, type AuditEntry, type DataAdapter, type DistrictDetail, type DistrictSummary, type PriceBookVersion, type Role, type SavedScenario, type Who } from './adapter';
+import { ConflictError, type TakeoffImageFile, type AccessGrant, type AuditEntry, type DataAdapter, type DistrictDetail, type DistrictSummary, type PriceBookVersion, type Role, type SavedScenario, type Who } from './adapter';
 import type { LastCalc } from './mappers';
 
 const KEY = 'dfp-demo-state-v2';
@@ -257,6 +257,17 @@ export class DemoAdapter implements DataAdapter {
     if (i >= 0) this.state.district.assets[i] = asset;
     this.log('update_asset', { id: asset.id });
     this.persist();
+  }
+  /** The demo keeps pictures inline (browser storage is small, so they are capped). */
+  async saveTakeoffImage(_d: string, _assetId: string, file: TakeoffImageFile): Promise<string> {
+    this.requireAdmin();
+    if (file.bytes.length > 600_000) throw new Error(`${file.name}: pictures over 600 KB are not kept in the demo (the live site takes up to 3 MB).`);
+    let bin = '';
+    for (let i = 0; i < file.bytes.length; i += 0x8000) bin += String.fromCharCode(...file.bytes.subarray(i, i + 0x8000));
+    return `data:${file.type};base64,${btoa(bin)}`;
+  }
+  async takeoffImageUrl(src: string): Promise<string> {
+    return src;
   }
   async addInspection(_d: string, i: Omit<Inspection, 'id'>) {
     this.requireAdmin();

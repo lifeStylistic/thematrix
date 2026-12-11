@@ -67,6 +67,11 @@ export interface DistrictDetail extends District {
   sourceRefs: Record<string, string | null>;
 }
 
+export interface TakeoffImageFile { name: string; bytes: Uint8Array; type: string }
+/** Pictures are capped so a takeoff stays light to load. */
+export const TAKEOFF_IMAGE_MAX_BYTES = 3_000_000;
+export const TAKEOFF_IMAGE_BUCKET = 'takeoff-images';
+
 export interface AccessGrant { email: string; role: Role; districtId: string | null; label: string | null; linked: boolean }
 export interface AuditEntry { at: string; action: string; label: string | null; districtId: string | null; detail: unknown }
 export interface AuthoritativeCalc { result: PlanResult; calculatedAt: string; priceRevision: number; publishedAt: string }
@@ -108,6 +113,10 @@ export interface DataAdapter {
   previewImport(bundle: ImportBundle): Promise<ImportPreview>;
   commitImport(bundle: ImportBundle): Promise<Record<string, unknown>>;
   updateAsset(districtId: string, asset: Asset): Promise<void>;
+  /** Store a takeoff picture (admin). Returns the `src` to keep on the quantity. */
+  saveTakeoffImage(districtId: string, assetId: string, file: TakeoffImageFile): Promise<string>;
+  /** A URL the browser can show for a stored takeoff picture. */
+  takeoffImageUrl(src: string): Promise<string>;
   addInspection(districtId: string, i: Omit<Inspection, 'id'>): Promise<void>;
   addServiceRecord(districtId: string, r: Omit<ServiceRecord, 'id'>): Promise<void>;
   saveRentalProfile(districtId: string, p: RentalProfile): Promise<void>;

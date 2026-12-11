@@ -38,6 +38,21 @@ export interface QuantityMeasurement {
   polygonCount: number;
   source: string; // file name + checksum, or query
   measuredOn: string; // YYYY-MM-DD the takeoff was run
+  /** Views of the surface captured with the takeoff (3D and top-down), shown at approval. */
+  images?: TakeoffImage[];
+}
+
+/**
+ * A picture captured with a takeoff. `src` is a KMZ-relative path while the file is being read,
+ * then `storage:<bucket>/<path>` (live) or a `data:` URL (demo) once saved. Imagery is
+ * Google's: keep `attribution` with the picture wherever it is shown.
+ */
+export interface TakeoffImage {
+  src: string;
+  view: '3d' | 'top_down' | 'photo';
+  caption: string;
+  imageryDate: string | null;
+  attribution: string;
 }
 
 export type Condition = 'Good' | 'Fair' | 'Poor' | 'Critical';

@@ -41,6 +41,9 @@ _Last updated 2026-12-10. Read this first when continuing the build in a new ses
   Google Earth kit, matching, quantity-schema CSV), Admin → Takeoffs tab, approve/reject on facility pages,
   `dfp takeoff-kit | takeoff | osm-query`. Quantities gain status `proposed` (never priced) and `measurement`
   metadata. Tests in `tests/takeoff.test.ts` and an e2e step. See `docs/takeoff-workflow.md`.
+- Takeoff pictures (2026-12-11): 3D and top-down Google Earth views packed in the KMZ are stored with
+  each surface's proposed quantities (`measurement.images`) and shown at approval. Private storage
+  bucket `takeoff-images` (migration `20261211000004_takeoff_images.sql`, RLS tested in `tests/sql`).
 
 ## Next (in order)
 1. Deploy (needs James's approval: Supabase is billable). Create the Netlify site linked to this repo
