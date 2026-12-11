@@ -154,6 +154,21 @@ try {
     await page.getByRole('tab', { name: 'Products' }).click();
     await expectText('Demo Track System A');
   });
+  await step('admin: district takeoff from a Google Earth KML, then approve', async () => {
+    await page.getByRole('tab', { name: 'Takeoffs' }).click();
+    await page.getByRole('combobox').first().selectOption({ label: 'Northfield Unified School District (synthetic demo)' });
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Google Earth kit (.kml)' }).click()]);
+    const kit = await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8');
+    if (!kit.includes('<name>Northfield High School</name>') || !kit.includes('Stadium turf field')) throw new Error('kit is missing campus or surface folders');
+    const r = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map((c) => c.join(',') + ',0').join(' ');
+    const kml = `<kml><Document><name>Northfield</name><Folder><name>Northfield High School</name><description>imagery: 2025-06-01</description><Folder><name>Stadium turf field</name><Placemark><name>Turf field</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${r(-120, 45, 0.0014, 0.0005)}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Folder></Folder></Document></kml>`;
+    await page.locator('input[type=file][accept=".kml,.kmz"]').setInputFiles({ name: 'northfield.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) });
+    await expectText('Takeoff from northfield.kml');
+    await page.getByRole('button', { name: 'Save 1 as proposed' }).click();
+    await expectText('Awaiting approval (1)');
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expectText('Approved takeoff quantities on 1 surface');
+  });
   await step('live area without a database points to the demo', async () => {
     await page.goto(`${BASE}/app`);
     await expectText('demonstration');

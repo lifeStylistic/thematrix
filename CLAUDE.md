@@ -12,7 +12,8 @@ Read `BUILD_STATUS.md` first for what is done and what is next. The workflow ski
 - `npm test` — engine + export tests (vitest). `npm run typecheck`. `npm run build`.
 - `npm run build && npm run e2e` — Playwright browser tests against the demo build (`E2E_URL=` to test a deployed site, `E2E_SHOTS=dir` for screenshots).
 - `PG_RUNAS=postgres tests/sql/run.sh` — SQL/RLS tests against a local Postgres.
-- `npm run dfp -- <cmd>` — CLI: parse, preview, import, import-sql, validate-pricing, publish-pricing, audit, seed-sql.
+- `npm run dfp -- <cmd>` — CLI: parse, preview, import, import-sql, validate-pricing, publish-pricing, audit, seed-sql,
+  takeoff-kit, takeoff, osm-query (district-wide Google Earth takeoff, `docs/takeoff-workflow.md`).
 
 ## Layout
 - `src/engine/` — the ONLY place calculations live (`calculatePlan`). Pure: no I/O, no clock.
@@ -20,6 +21,7 @@ Read `BUILD_STATUS.md` first for what is done and what is next. The workflow ski
 - `src/data/` — `DataAdapter` with `DemoAdapter` (localStorage, synthetic) and `SupabaseAdapter` (live).
 - `src/server/` + `netlify/functions/` — authoritative calculation, imports, price publishing, admin.
 - `src/ui/` — React 19 + Tailwind v4 + Recharts. `/demo/*` uses the demo adapter, `/app/*` the live one.
+- `src/takeoff/` — district-wide satellite takeoff: KML/KMZ, areas, OSM first pass, kit. Takeoff quantities are `proposed` until approved.
 - `src/export/` — board PDF (jspdf) and Excel (exceljs), both built from one `PlanResult`.
 - `supabase/migrations/` — schema, RLS, RPCs. `src/demo/demoData.ts` — synthetic Northfield Unified.
 

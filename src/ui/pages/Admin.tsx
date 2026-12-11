@@ -11,20 +11,22 @@ import { Badge, Button, Card, ErrorBox, Field, inputCls, Loading, Notice, Status
 import { CATEGORY_LABEL, dateTime } from '../format';
 import { useAsync, useSession } from '../session';
 import { blankScenario, runLocal } from '../useDistrict';
+import { TakeoffsTab } from './Takeoffs';
 
-type Tab = 'overview' | 'pricing' | 'catalog' | 'import' | 'access' | 'log';
+type Tab = 'overview' | 'pricing' | 'catalog' | 'import' | 'takeoffs' | 'access' | 'log';
 
 export function Admin() {
   const [tab, setTab] = useState<Tab>('overview');
   return (
     <div className="mx-auto max-w-7xl space-y-4 px-4 py-6">
       <h1 className="text-2xl font-semibold">Admin</h1>
-      <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Data audit' }, { id: 'pricing', label: 'Price revisions' }, { id: 'catalog', label: 'Products' }, { id: 'import', label: 'Import' }, { id: 'access', label: 'Access' }, { id: 'log', label: 'Activity' }]} />
+      <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Data audit' }, { id: 'pricing', label: 'Price revisions' }, { id: 'catalog', label: 'Products' }, { id: 'import', label: 'Import' }, { id: 'takeoffs', label: 'Takeoffs' }, { id: 'access', label: 'Access' }, { id: 'log', label: 'Activity' }]} />
       <div role="tabpanel" className="pt-2">
         {tab === 'overview' && <AuditTab />}
         {tab === 'pricing' && <PricingTab />}
         {tab === 'catalog' && <CatalogTab />}
         {tab === 'import' && <ImportTab />}
+        {tab === 'takeoffs' && <TakeoffsTab />}
         {tab === 'access' && <AccessTab />}
         {tab === 'log' && <LogTab />}
       </div>

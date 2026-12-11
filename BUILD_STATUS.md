@@ -37,12 +37,18 @@ _Last updated 2026-12-10. Read this first when continuing the build in a new ses
   `src/export/logo.ts` (from Beynon Brand Kit/beynon-lockup-color.png, never redraw). Chart colours validated for
   colour blindness in `src/ui/format.ts`. Exports and `docs/email-magic-link.html` match.
 
+- District-wide satellite takeoff (2026-12-11): `src/takeoff/` (KML/KMZ reader, ellipsoid areas, OSM first pass,
+  Google Earth kit, matching, quantity-schema CSV), Admin → Takeoffs tab, approve/reject on facility pages,
+  `dfp takeoff-kit | takeoff | osm-query`. Quantities gain status `proposed` (never priced) and `measurement`
+  metadata. Tests in `tests/takeoff.test.ts` and an e2e step. See `docs/takeoff-workflow.md`.
+
 ## Next (in order)
 1. Deploy (needs James's approval: Supabase is billable). Create the Netlify site linked to this repo
    (production branch `main`), create the Supabase project, apply migrations, set `SUPABASE_URL` /
    `SUPABASE_ANON_KEY` / `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` (Production scope), grant the first
    admin, import Clovis from the private files. Verify the real URL (sign in, scenario, PDF) before claiming success.
-2. Collect the Clovis inputs in `docs/unresolved-inputs.md` (quantities, approved prices, product mapping).
+2. Collect the Clovis inputs in `docs/unresolved-inputs.md` (approved prices, product mapping). Quantities: run the
+   district takeoff (`docs/takeoff-workflow.md`) after the Clovis import, then James approves.
 3. Nice to have: live end-to-end test against a staging Supabase; per-district branding; print stylesheet polish.
 
 ## Rules that must hold

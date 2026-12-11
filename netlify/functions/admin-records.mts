@@ -1,14 +1,13 @@
 import type { Config } from '@netlify/functions';
 import { z } from 'zod';
 import { caller, handle, HttpError, ok, requireAdmin } from '../../src/server/context';
-import { workType } from '../../src/schema';
+import { quantitySchema, workType } from '../../src/schema';
 
-const unit = z.enum(['SF', 'SY', 'LF', 'EA', 'LS']);
-const status = z.enum(['approved', 'placeholder', 'historical', 'synthetic', 'unknown']);
+const status = z.enum(['approved', 'placeholder', 'historical', 'synthetic', 'unknown', 'proposed']);
 const asset = z.object({
   id: z.string().uuid(),
   name: z.string().min(1),
-  quantities: z.array(z.object({ value: z.number().positive(), unit, status, sourceRef: z.string().optional() })),
+  quantities: z.array(quantitySchema),
   existing: z.object({ manufacturer: z.string().nullable(), productName: z.string().nullable(), mappedProductId: z.string().nullable(), mappingApproved: z.boolean() }),
   components: z.array(z.object({ key: z.string(), label: z.string(), installedYear: z.number().int().nullable(), lifeYears: z.number().positive().nullable(), lifeStatus: status })),
   status: z.enum(['active', 'retired']),
