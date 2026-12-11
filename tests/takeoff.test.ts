@@ -3,10 +3,10 @@ import { zipSync, strToU8 } from 'fflate';
 import type { Asset, Campus } from '../src/engine/types';
 import { assetQuantity } from '../src/engine/pricing';
 import { polygonAreaSf, projector, type LonLat, type Ring } from '../src/takeoff/geo';
-import { parseKml, readKmlFile } from '../src/takeoff/kml';
+import { parseKml, readKmlBundle, readKmlFile } from '../src/takeoff/kml';
 import { buildKitKml } from '../src/takeoff/kit';
 import { categorize, matchOsm, overpassQuery, parseSearchArea } from '../src/takeoff/osm';
-import { applyProposal, approveProposed, classifyName, matchName, rejectProposed, runTakeoff, takeoffCsv } from '../src/takeoff/takeoff';
+import { applyProposal, approveProposed, classifyName, imageViewOf, matchName, rejectProposed, runTakeoff, takeoffCsv } from '../src/takeoff/takeoff';
 import { quantitySchema } from '../src/schema';
 
 const ORIGIN: LonLat = [-119.7, 36.83]; // Clovis, CA latitude
@@ -223,5 +223,59 @@ describe('Overpass fallback', () => {
     expect(r.server).toBe('c.example');
     expect(r.elements.length).toBe(1);
     await expect(fetchOverpass('q', (async () => new Response('nope', { status: 504 })) as never, ['https://a.example/x'])).rejects.toThrow(/No OpenStreetMap server answered/);
+  });
+});
+
+describe('takeoff pictures', () => {
+  const pics = (alt3d: string, altTop: string) => `&lt;img src="files/track-3d.jpg" alt="${alt3d}"&gt;&lt;img src='./files/track-top.jpg' alt='${altTop}'&gt;`;
+  const kml = `<kml><Document><Folder><name>Clovis High School</name><description>imagery: 2026-02-13</description>
+    <Folder><name>Running Track</name><description>${pics('Track, 3D view from the south-west', 'Top-down view I measured from')}</description>
+      ${poly('Track outer edge', rect(170, 90))}${poly('Track infield edge', rect(150, 70))}</Folder>
+    <Folder><name>Tennis Courts</name>${poly('Tennis courts x2', rect(36, 36), '<![CDATA[<img src="files/tennis.png" alt="Courts, oblique">]]>')}</Folder>
+  </Folder></Document></kml>`;
+
+  it('reads <img> tags from folder and placemark descriptions and tags 3D or top-down', () => {
+    const res = runTakeoff({ district, root: parseKml(kml), sourceDocument: 'p.kmz', method: 'Google Earth', measuredOn: '2026-12-11' });
+    const track = res.assets.find((a) => a.assetId === 'a-track')!;
+    expect(track.images.map((i) => [i.src, i.view])).toEqual([['files/track-3d.jpg', '3d'], ['./files/track-top.jpg', 'top_down']]);
+    expect(track.images[0]!.imageryDate).toBe('2026-02-13');
+    expect(track.images[0]!.attribution).toMatch(/Google Earth/);
+    expect(track.proposed[0]!.measurement!.images).toHaveLength(2);
+    const tennis = res.assets.find((a) => a.assetId === 'a-tennis')!;
+    expect(tennis.images.map((i) => i.view)).toEqual(['3d']);
+    expect(tennis.proposed.every((q) => q.measurement!.images!.length === 1)).toBe(true);
+    // pictures never change the quantities
+    expect(track.proposed[0]!.value).toBe(runTakeoff({ district, root: parseKml(kml.replace(/&lt;img[^&]*&gt;/g, '')), sourceDocument: 'p.kmz', method: 'Google Earth', measuredOn: '2026-12-11' }).assets.find((a) => a.assetId === 'a-track')!.proposed[0]!.value);
+  });
+
+  it('unpacks pictures from a KMZ relative to the KML', () => {
+    const kmz = zipSync({ 'doc.kml': strToU8(kml), 'files/track-3d.jpg': new Uint8Array([0xff, 0xd8, 1]), 'files/tennis.png': new Uint8Array([0x89, 0x50, 1]), 'files/readme.txt': strToU8('x') });
+    const { root, files } = readKmlBundle('p.kmz', kmz);
+    expect(root.folders[0]!.name).toBe('Clovis High School');
+    expect(Object.keys(files).sort()).toEqual(['files/tennis.png', 'files/track-3d.jpg']);
+    expect(files['files/track-3d.jpg']!.type).toBe('image/jpeg');
+  });
+
+  it('stores only saved pictures: storage paths or inline images, never KMZ paths', () => {
+    const base = { value: 100, unit: 'SF' as const, status: 'proposed' as const, measurement: { method: 'm', measurementStatus: 'imagery_measured' as const, imageryDate: '2026-02-13', polygonCount: 1, source: 's', measuredOn: '2026-12-11' } };
+    const im = { view: '3d' as const, caption: 'c', imageryDate: null, attribution: 'Imagery: Google Earth' };
+    expect(quantitySchema.safeParse({ ...base, measurement: { ...base.measurement, images: [{ ...im, src: 'storage:takeoff-images/d1/a1/abc.jpg' }] } }).success).toBe(true);
+    expect(quantitySchema.safeParse({ ...base, measurement: { ...base.measurement, images: [{ ...im, src: 'data:image/png;base64,iVBORw0=' }] } }).success).toBe(true);
+    expect(quantitySchema.safeParse({ ...base, measurement: { ...base.measurement, images: [{ ...im, src: 'files/track-3d.jpg' }] } }).success).toBe(false);
+    expect(quantitySchema.safeParse({ ...base, measurement: { ...base.measurement, images: [{ ...im, src: 'javascript:alert(1)' }] } }).success).toBe(false);
+  });
+
+  it('approval keeps the pictures with the quantity', () => {
+    const res = runTakeoff({ district, root: parseKml(kml), sourceDocument: 'p.kmz', method: 'Google Earth', measuredOn: '2026-12-11' });
+    const a = approveProposed(applyProposal(assets[0]!, res.assets.find((x) => x.assetId === 'a-track')!.proposed));
+    expect(a.quantities[0]!.status).toBe('approved');
+    expect(a.quantities[0]!.measurement!.images).toHaveLength(2);
+  });
+
+  it('tells 3D from top-down views by name', () => {
+    expect(imageViewOf('clovis_high_3d_view.jpg')).toBe('3d');
+    expect(imageViewOf('Oblique from the east')).toBe('3d');
+    expect(imageViewOf('top-down.jpg')).toBe('top_down');
+    expect(imageViewOf('IMG_0042.jpg')).toBe('photo');
   });
 });

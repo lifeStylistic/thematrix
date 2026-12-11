@@ -47,7 +47,9 @@ Follow `docs/takeoff-workflow.md`. In short: Admin → Takeoffs → (optional) F
 Download Google Earth kit → James measures in Google Earth Pro and saves KMZ → upload → review the
 issues → Save as proposed → James approves. Never approve on James's behalf, never type a quantity that
 was not measured, and report imagery dates and anything unmatched. Offline: `npm run dfp -- takeoff-kit`
-and `npm run dfp -- takeoff` with the parsed bundle.
+and `npm run dfp -- takeoff` with the parsed bundle. With each surface, save a 3D (tilted) and the
+top-down Google Earth view as `<img>` tags in its folder and pack them in the KMZ, so the approver
+sees the surface beside its quantities.
 
 ## audit
 `npm run dfp -- audit <slug>` (or Admin → Data audit). Report errors first, then warnings, grouped by

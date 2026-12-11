@@ -127,4 +127,30 @@ reset role;
 do $$ declare n int; begin
   select count(*) into n from public.audit_log where action = 'UPDATE inspections'; assert n = 1, 'history correction audited';
 end $$;
+
+-- Takeoff pictures: admins write; only the picture's district (and admins) can read
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+insert into storage.objects (bucket_id, name) select 'takeoff-images', id::text || '/asset/abc.jpg' from public.districts where slug = 'district-a';
+do $$ declare n int; begin
+  select count(*) into n from storage.objects where bucket_id = 'takeoff-images'; assert n = 1, 'admin sees the takeoff picture';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ declare n int; begin
+  select count(*) into n from storage.objects where bucket_id = 'takeoff-images'; assert n = 0, 'other district cannot see district A pictures';
+  begin
+    insert into storage.objects (bucket_id, name) select 'takeoff-images', id::text || '/x/y.jpg' from public.districts limit 1;
+    assert false, 'district user must not upload takeoff pictures';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+set role authenticated;
+do $$ declare n int; begin
+  select count(*) into n from storage.objects where bucket_id = 'takeoff-images'; assert n = 0, 'ungranted user sees no pictures';
+end $$;
+reset role;
 select 'ALL SQL TESTS PASSED' as result;

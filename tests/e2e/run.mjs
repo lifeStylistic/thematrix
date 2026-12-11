@@ -161,11 +161,20 @@ try {
     const kit = await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8');
     if (!kit.includes('<name>Northfield High School</name>') || !kit.includes('Stadium turf field')) throw new Error('kit is missing campus or surface folders');
     const r = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map((c) => c.join(',') + ',0').join(' ');
-    const kml = `<kml><Document><name>Northfield</name><Folder><name>Northfield High School</name><description>imagery: 2025-06-01</description><Folder><name>Stadium turf field</name><Placemark><name>Turf field</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${r(-120, 45, 0.0014, 0.0005)}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Folder></Folder></Document></kml>`;
-    await page.locator('input[type=file][accept=".kml,.kmz"]').setInputFiles({ name: 'northfield.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) });
-    await expectText('Takeoff from northfield.kml');
+    const img = (alt) => `&lt;img src="files/turf-${alt.startsWith('3D') ? '3d' : 'top'}.png" alt="${alt}"&gt;`;
+    const kml = `<kml><Document><name>Northfield</name><Folder><name>Northfield High School</name><description>imagery: 2025-06-01</description><Folder><name>Stadium turf field</name><description>${img('3D view from the south')} ${img('Top-down view, measured')}</description><Placemark><name>Turf field</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${r(-120, 45, 0.0014, 0.0005)}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Folder></Folder></Document></kml>`;
+    // two different 1x1 PNG pictures packed in a KMZ, the way Google Earth saves them
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const { zipSync, strToU8 } = require('fflate');
+    const kmz = Buffer.from(zipSync({ 'doc.kml': strToU8(kml), 'files/turf-3d.png': new Uint8Array(png), 'files/turf-top.png': new Uint8Array([...png, 0]) }));
+    await page.locator('input[type=file][accept=".kml,.kmz"]').setInputFiles({ name: 'northfield.kmz', mimeType: 'application/vnd.google-earth.kmz', buffer: kmz });
+    await expectText('Takeoff from northfield.kmz');
+    await page.getByRole('img', { name: '3D view: 3D view from the south' }).first().waitFor();
     await page.getByRole('button', { name: 'Save 1 as proposed' }).click();
+    await expectText('with 2 pictures');
     await expectText('Awaiting approval (1)');
+    await page.getByRole('img', { name: 'Top-down view (measured): Top-down view, measured' }).first().waitFor();
+    await expectText('Imagery: Google Earth, imagery 2025-06-01');
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
     await expectText('Approved takeoff quantities on 1 surface');
   });

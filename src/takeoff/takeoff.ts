@@ -7,9 +7,9 @@
  * Proposed quantities never price work until an administrator approves them.
  * Imagery-derived results are preliminary, not construction-grade. Pure: no I/O, no clock.
  */
-import type { Asset, Campus, DataStatus, MeasurementStatus, Quantity, SurfaceCategory } from '../engine/types';
+import type { Asset, Campus, DataStatus, MeasurementStatus, Quantity, SurfaceCategory, TakeoffImage } from '../engine/types';
 import { boundingDimsFt, centroidOf, pathLengthFt, pointInPolygon, polygonAreaSf, polygonPerimeterFt, type LonLat, type Polygon } from './geo';
-import type { KmlFolder, KmlPlacemark } from './kml';
+import type { KmlFolder, KmlImageRef, KmlPlacemark } from './kml';
 
 // ------------------------------------------------------------------ categories
 
@@ -160,6 +160,8 @@ export interface AssetTakeoff {
   proposed: Quantity[];
   /** area by takeoff category (SF), additive rows only */
   breakdown: { category: TakeoffCategory; areaSf: number; polygons: number }[];
+  /** pictures found in the asset's folder (3D and top-down views), not yet stored */
+  images: TakeoffImage[];
   current: Quantity[];
 }
 
@@ -201,6 +203,14 @@ function readStatus(text: string, fallback: MeasurementStatus): MeasurementStatu
 
 const roundTo = (v: number, step: number) => Math.round(v / step) * step;
 
+export const IMAGE_ATTRIBUTION = 'Imagery: Google Earth';
+/** 3D (tilted) or top-down, from the picture's alt text or file name. */
+export function imageViewOf(text: string): TakeoffImage['view'] {
+  if (/(^|[^a-z0-9])3-?d([^a-z0-9]|$)|oblique|tilt|perspective|aerial view/i.test(text)) return '3d';
+  if (/top[\s_-]?down|plan[\s_-]?view|ortho|nadir|overhead|measured/i.test(text)) return 'top_down';
+  return 'photo';
+}
+
 export function runTakeoff(input: TakeoffInput): TakeoffResult {
   const { district } = input;
   const issues: TakeoffIssue[] = [];
@@ -217,6 +227,16 @@ export function runTakeoff(input: TakeoffInput): TakeoffResult {
 
   const containsCampus = (f: KmlFolder): boolean => f.folders.some((x) => !!campusFor(x) || containsCampus(x));
 
+  const imagesByAsset = new Map<string, TakeoffImage[]>();
+  const addImages = (assetId: string, refs: KmlImageRef[] | undefined, imagery: string | null) => {
+    const list = imagesByAsset.get(assetId) ?? [];
+    for (const r of refs ?? []) {
+      if (list.some((x) => x.src === r.src)) continue;
+      list.push({ src: r.src, view: imageViewOf(`${r.alt} ${r.src}`), caption: r.alt || r.src.split('/').pop() || 'Picture', imageryDate: imagery, attribution: IMAGE_ATTRIBUTION });
+    }
+    if (list.length) imagesByAsset.set(assetId, list);
+  };
+
   let n = 0;
   const visit = (f: KmlFolder, ctx: { campusId: string | null; site: string; assetId: string | null; facility: string; imagery: string | null; descr: string }) => {
     // A folder that contains campus folders (e.g. the document "Clovis") is a container, not a campus.
@@ -230,11 +250,13 @@ export function runTakeoff(input: TakeoffInput): TakeoffResult {
     }
     next.imagery = readImageryDate(f.description) ?? next.imagery;
     next.descr = `${f.description}\n${next.descr}`;
+    if (next.assetId) addImages(next.assetId, f.images, next.imagery);
     for (const pm of f.placemarks) addPlacemark(pm, next);
     for (const sub of f.folders) visit(sub, next);
   };
 
   const addPlacemark = (pm: KmlPlacemark, ctx: { campusId: string | null; site: string; assetId: string | null; facility: string; imagery: string | null; descr: string }) => {
+    if (ctx.assetId) addImages(ctx.assetId, pm.images, readImageryDate(pm.description) ?? ctx.imagery);
     if (!pm.polygons.length && !pm.paths.length) return; // campus pins and labels
     const cls = classifyName(pm.data.category ?? pm.name);
     const status = readStatus(`${pm.description}\n${Object.values(pm.data).join(' ')}`, readStatus(ctx.descr, fallback));
@@ -318,7 +340,8 @@ export function runTakeoff(input: TakeoffInput): TakeoffResult {
     const proposed: Quantity[] = [];
     const worst: MeasurementStatus = counted.some((r) => r.measurementStatus === 'estimated') ? 'estimated' : counted.some((r) => r.measurementStatus === 'geometry_calculated') ? 'geometry_calculated' : counted.every((r) => r.measurementStatus === 'surveyed') && counted.length ? 'surveyed' : 'imagery_measured';
     const dates = [...new Set(counted.map((r) => r.imageryDate).filter(Boolean))] as string[];
-    const meas = (polygons: number) => ({ method: input.method, measurementStatus: worst, imageryDate: dates.length === 1 ? dates[0]! : null, polygonCount: polygons, source: input.sourceDocument, measuredOn: input.measuredOn });
+    const images = imagesByAsset.get(assetId) ?? [];
+    const meas = (polygons: number) => ({ method: input.method, measurementStatus: worst, imageryDate: dates.length === 1 ? dates[0]! : null, polygonCount: polygons, source: input.sourceDocument, measuredOn: input.measuredOn, ...(images.length ? { images } : {}) });
     const status: DataStatus = 'proposed';
     const ref = (what: string) => `Takeoff ${input.measuredOn}: ${what}; ${input.sourceDocument}${dates.length ? `; imagery ${dates.join(', ')}` : '; imagery date not recorded'}. Preliminary, not construction-grade.`;
     const sf = counted.reduce((s, r) => s + r.areaSf!, 0);
@@ -333,7 +356,7 @@ export function runTakeoff(input: TakeoffInput): TakeoffResult {
       proposed.push({ value: ea, unit: 'EA', status, sourceRef: ref(`${ea} court(s) counted from ${counted.length} polygon(s)`), measurement: meas(counted.length) });
     }
     if (!counted.length) issues.push({ severity: 'warning', message: `${campus?.name} · ${asset.name}: polygons found, but none of a type that adds to this surface (${list.map((r) => CATEGORY_LABELS[r.category]).join(', ')}).`, assetId });
-    assets.push({ assetId, campusId: asset.campusId, campusName: campus?.name ?? '', assetName: asset.name, category: asset.category, rowIds: list.map((r) => r.rowId), proposed, breakdown, current: asset.quantities });
+    assets.push({ assetId, campusId: asset.campusId, campusName: campus?.name ?? '', assetName: asset.name, category: asset.category, rowIds: list.map((r) => r.rowId), proposed, breakdown, images, current: asset.quantities });
   }
 
   const campusesMissing = district.campuses.filter((c) => !campusesFound.has(c.id)).map((c) => ({ campusId: c.id, name: c.name }));

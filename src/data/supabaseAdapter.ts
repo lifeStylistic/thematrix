@@ -7,7 +7,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Asset, Inspection, PriceBook, Product, RentalProfile, ServiceRecord, WorkScope } from '../engine/types';
 import type { ImportPreview } from '../import/diff';
 import { scenarioBodySchema, type ImportBundle, type PriceBookContent, type ScenarioBody } from '../schema';
-import { ConflictError, type AccessGrant, type AuditEntry, type AuthoritativeCalc, type DataAdapter, type DistrictDetail, type DistrictSummary, type PriceBookVersion, type Role, type SavedScenario, type Who } from './adapter';
+import { ConflictError, TAKEOFF_IMAGE_BUCKET, TAKEOFF_IMAGE_MAX_BYTES, type TakeoffImageFile, type AccessGrant, type AuditEntry, type AuthoritativeCalc, type DataAdapter, type DistrictDetail, type DistrictSummary, type PriceBookVersion, type Role, type SavedScenario, type Who } from './adapter';
 import { toDistrict, toPriceBook, type AssetRow, type CampusRow, type DistrictRow, type InspectionRow, type LastCalc, type PriceBookRow, type RentalRow, type ScenarioRow, type ServiceRow } from './mappers';
 
 function rowToScenario(r: ScenarioRow): SavedScenario {
@@ -172,6 +172,26 @@ export class SupabaseAdapter implements DataAdapter {
   }
   async updateAsset(_districtId: string, asset: Asset) {
     await this.fn('admin-records', { kind: 'asset', asset });
+  }
+  /** Pictures go to a private storage bucket: admins write, the district's users read. */
+  async saveTakeoffImage(districtId: string, assetId: string, file: TakeoffImageFile): Promise<string> {
+    if (file.bytes.length > TAKEOFF_IMAGE_MAX_BYTES) throw new Error(`${file.name}: pictures over 3 MB are not stored.`);
+    const bytes = new Uint8Array(file.bytes); // own ArrayBuffer for crypto and Blob
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const hash = [...digest.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+    const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80);
+    const path = `${safe(districtId)}/${safe(assetId)}/${hash}.${ext}`;
+    const { error } = await this.sb.storage.from(TAKEOFF_IMAGE_BUCKET).upload(path, new Blob([bytes], { type: file.type }), { contentType: file.type, upsert: true });
+    if (error) throw new Error(`${file.name}: ${error.message}`);
+    return `storage:${TAKEOFF_IMAGE_BUCKET}/${path}`;
+  }
+  async takeoffImageUrl(src: string): Promise<string> {
+    if (!src.startsWith('storage:')) return src;
+    const [bucket, ...rest] = src.slice('storage:'.length).split('/');
+    const { data, error } = await this.sb.storage.from(bucket!).createSignedUrl(rest.join('/'), 3600);
+    if (error || !data) throw new Error(error?.message ?? 'Picture not found.');
+    return data.signedUrl;
   }
   async addInspection(districtId: string, i: Omit<Inspection, 'id'>) {
     await this.fn('admin-records', { kind: 'inspection', districtId, inspection: i });

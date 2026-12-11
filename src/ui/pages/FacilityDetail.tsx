@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { imagesOf, TakeoffImages } from '../takeoffImages';
 import { Link, useParams } from 'react-router-dom';
 import type { Asset, Condition, Inspection, ServiceRecord, Unit, WorkType } from '../../engine/types';
 import { Badge, Button, Card, ErrorBox, Field, inputCls, Loading, Notice, NumberInput, StatusBadge } from '../kit';
@@ -65,6 +66,7 @@ function Detail({ data, asset, reload }: { data: DistrictData; asset: Asset; rel
                   {isAdmin && <span className="ml-2 inline-flex gap-2"><Button variant="ghost" onClick={async () => { await adapter.updateAsset(district.id, rejectProposed(asset)); reload(); }}>Reject</Button><Button onClick={async () => { await adapter.updateAsset(district.id, approveProposed(asset)); reload(); }}>Approve takeoff</Button></span>}
                 </div>
               )}
+              <TakeoffImages images={imagesOf(asset.quantities)} />
             </dd>
             <dt className="text-slate-500">Existing product</dt>
             <dd>{asset.existing.productName ?? '—'}{asset.existing.manufacturer && <span className="text-slate-500"> by {asset.existing.manufacturer}</span>}<div className="text-xs text-slate-500">As recorded in the district's files; never renamed.</div></dd>

@@ -1,18 +1,27 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Asset, Quantity } from '../../engine/types';
+import type { Asset, Quantity, TakeoffImage } from '../../engine/types';
 import { sha256Hex } from '../../import/xlsx';
 import { buildKitKml } from '../../takeoff/kit';
-import { parseKml, readKmlFile } from '../../takeoff/kml';
+import { parseKml, readKmlBundle, type KmzFiles } from '../../takeoff/kml';
 import { fetchOverpass, matchOsm, OSM_ATTRIBUTION, overpassQuery, parseSearchArea, type OsmDistrictResult } from '../../takeoff/osm';
 import { applyProposal, approveProposed, CATEGORY_LABELS, rejectProposed, runTakeoff, takeoffCsv, type TakeoffResult } from '../../takeoff/takeoff';
 import type { DistrictDetail } from '../../data/adapter';
 import { Badge, Button, Card, ErrorBox, Field, inputCls, Loading, Notice } from '../kit';
 import { num, STATUS_LABEL } from '../format';
 import { useAsync, useSession } from '../session';
+import { imagesOf, TakeoffImages } from '../takeoffImages';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const MEAS_LABEL = { surveyed: 'Surveyed', imagery_measured: 'Measured from imagery', geometry_calculated: 'Calculated from measured outlines', estimated: 'Estimate (OpenStreetMap, unchecked)' } as const;
+
+/** The packed file for a picture's src (relative to the KML; "./" and "\\" tolerated). */
+function fileFor(files: KmzFiles, src: string) {
+  const k = src.replace(/\\/g, '/').replace(/^\.\//, '');
+  let d = k;
+  try { d = decodeURIComponent(k); } catch { /* keep as written */ }
+  return files[k] ?? files[d] ?? null;
+}
 
 function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -68,7 +77,7 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
   const [area, setArea] = useState(() => d.name.replace(/\b(unified|school district|usd|isd|public schools|schools)\b.*$/i, '').trim());
   const [state, setState] = useState('California');
   const [osm, setOsm] = useState<OsmDistrictResult | null>(null);
-  const [result, setResult] = useState<{ res: TakeoffResult; source: string } | null>(null);
+  const [result, setResult] = useState<{ res: TakeoffResult; source: string; files: KmzFiles; previews: Record<string, string> } | null>(null);
   const [pick, setPick] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success' | 'warn'; text: string } | null>(null);
@@ -82,8 +91,14 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
     try { return await f(); } catch (e) { setMsg({ tone: 'error', text: e instanceof Error ? e.message : String(e) }); } finally { setBusy(null); }
   }
 
-  function show(res: TakeoffResult, source: string) {
-    setResult({ res, source });
+  function show(res: TakeoffResult, source: string, files: KmzFiles = {}) {
+    if (result) for (const u of Object.values(result.previews)) URL.revokeObjectURL(u);
+    const previews: Record<string, string> = {};
+    for (const a of res.assets) for (const im of a.images) {
+      const f = fileFor(files, im.src);
+      if (f && !previews[im.src]) previews[im.src] = URL.createObjectURL(new Blob([new Uint8Array(f.bytes)], { type: f.type }));
+    }
+    setResult({ res, source, files, previews });
     setPick(new Set(res.assets.filter((a) => a.proposed.length).map((a) => a.assetId)));
   }
 
@@ -104,20 +119,36 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
   const onFile = (file: File) => run('file', async () => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const sha = (await sha256Hex(bytes)).slice(0, 12);
-    const res = runTakeoff({ district: { campuses: d.campuses, assets }, root: readKmlFile(file.name, bytes), sourceDocument: `${file.name} (sha256 ${sha})`, method: 'Google Earth Pro polygons (KML)', measuredOn: today() });
-    show(res, file.name);
+    const { root, files } = readKmlBundle(file.name, bytes);
+    const res = runTakeoff({ district: { campuses: d.campuses, assets }, root, sourceDocument: `${file.name} (sha256 ${sha})`, method: 'Google Earth polygons (KML)', measuredOn: today() });
+    show(res, file.name, files);
+    const missing = res.assets.flatMap((a) => a.images).filter((im) => !fileFor(files, im.src)).length;
+    if (missing) setMsg({ tone: 'warn', text: `${missing} picture${missing === 1 ? ' is' : 's are'} referenced but not packed in the file, so ${missing === 1 ? 'it' : 'they'} will not be saved. Save from Google Earth as KMZ to include pictures.` });
   });
 
   const saveProposed = () => run('save', async () => {
     if (!result) return;
     let n = 0;
+    let pics = 0;
+    const skipped: string[] = [];
     for (const at of result.res.assets) {
       if (!pick.has(at.assetId) || !at.proposed.length) continue;
       const a = assets.find((x) => x.id === at.assetId)!;
-      await adapter.updateAsset(d.id, applyProposal(a, at.proposed));
+      // Store the pictures first, then keep only the ones that were stored.
+      const stored: TakeoffImage[] = [];
+      for (const im of at.images) {
+        const f = fileFor(result.files, im.src);
+        if (!f) { skipped.push(`${at.campusName} · ${im.caption} (not in the file)`); continue; }
+        try {
+          stored.push({ ...im, src: await adapter.saveTakeoffImage(d.id, at.assetId, { name: im.src.split('/').pop() ?? im.src, bytes: f.bytes, type: f.type }) });
+        } catch (e) { skipped.push(`${at.campusName} · ${e instanceof Error ? e.message : String(e)}`); }
+      }
+      pics += stored.length;
+      const proposed = at.proposed.map((q) => (q.measurement ? { ...q, measurement: { ...q.measurement, images: stored.length ? stored : undefined } } : q));
+      await adapter.updateAsset(d.id, applyProposal(a, proposed));
       n++;
     }
-    setMsg({ tone: 'success', text: `Saved proposed quantities on ${n} surface${n === 1 ? '' : 's'}. They count only after approval below.` });
+    setMsg({ tone: skipped.length ? 'warn' : 'success', text: `Saved proposed quantities on ${n} surface${n === 1 ? '' : 's'}${pics ? ` with ${pics} picture${pics === 1 ? '' : 's'}` : ''}. They count only after approval below.${skipped.length ? ` Pictures not saved: ${skipped.join('; ')}.` : ''}` });
     setResult(null);
     onSaved();
   });
@@ -183,7 +214,8 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
                     <td className="py-1.5 pr-2"><input type="checkbox" aria-label={`Use takeoff for ${a.campusName} ${a.assetName}`} disabled={!a.proposed.length} checked={pick.has(a.assetId)} onChange={(e) => { const s = new Set(pick); if (e.target.checked) s.add(a.assetId); else s.delete(a.assetId); setPick(s); }} /></td>
                     <td className="py-1.5 pr-2">{a.campusName}</td>
                     <td className="pr-2"><Link className="text-brand-700 hover:underline" to={`${base}/d/${d.slug}/f/${a.assetId}`}>{a.assetName}</Link></td>
-                    <td className="pr-2">{a.proposed.length ? a.proposed.map((q) => <div key={q.unit}><QuantityLine q={q} /></div>) : <span className="text-amber-700">nothing to add</span>}</td>
+                    <td className="pr-2">{a.proposed.length ? a.proposed.map((q) => <div key={q.unit}><QuantityLine q={q} /></div>) : <span className="text-amber-700">nothing to add</span>}
+                      <TakeoffImages images={a.images} pending={result.previews} /></td>
                     <td className="pr-2 text-xs text-slate-600">{a.breakdown.map((b) => <div key={b.category}>{CATEGORY_LABELS[b.category]}: {num(b.areaSf)} SF ({b.polygons})</div>)}</td>
                     <td className="text-xs">{a.current.length ? a.current.map((q, i) => <div key={i}><QuantityLine q={q} /></div>) : <span className="text-slate-500">none</span>}</td>
                   </tr>
@@ -217,6 +249,7 @@ function DistrictTakeoff({ d, base, onSaved }: { d: DistrictDetail; base: string
                   <Link className="text-brand-700 hover:underline" to={`${base}/d/${d.slug}/f/${a.id}`}>{campusName(a.campusId)} · {a.name}</Link>
                   {a.quantities.filter((q) => q.status === 'proposed').map((q, i) => <div key={i}><QuantityLine q={q} /></div>)}
                   {a.quantities.filter((q) => q.status !== 'proposed' && a.quantities.some((p) => p.status === 'proposed' && p.unit === q.unit)).map((q, i) => <div key={`c${i}`} className="text-xs text-slate-500">Replaces: <QuantityLine q={q} /></div>)}
+                  <TakeoffImages images={imagesOf(a.quantities, true)} />
                 </div>
                 <div className="flex gap-2">
                   <Button variant="ghost" disabled={!!busy} onClick={() => decide([a], false)}>Reject</Button>
